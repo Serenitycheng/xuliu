@@ -6,7 +6,7 @@ import { redeemDesktopPairing, verifyDesktopAuthorization } from "@/lib/desktop-
 import { desktopWidgetDate } from "@/lib/desktop-widget-view";
 import { MAX_IDEA_LINKS } from "@/lib/idea-pool";
 import { createEmptyWorkspaceState, workspaceStateSchema } from "@/lib/workspace-state-schema";
-import { getWorkspaceRecord, saveDesktopWidgetWorkspace } from "@/lib/workspace-store";
+import { getWorkspaceRecord, parseKnownWorkspaceRevision, saveDesktopWidgetWorkspace } from "@/lib/workspace-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -62,20 +62,22 @@ export function POST(request: Request) {
   });
 }
 
-async function openWorkspace(request: Request, origin: string) {
+async function openWorkspace(request: Request, origin: string, knownRevision?: number) {
   const authorization = await verifyDesktopAuthorization(request.headers.get("authorization"), origin, scope);
-  if (!authorization) return { error: reply(origin, 401, { status: "pair_required" }) };
-  const record = await getWorkspaceRecord(authorization.accountId);
+  if (!authorization) return { response: reply(origin, 401, { status: "pair_required" }) };
+  const record = await getWorkspaceRecord(authorization.accountId, knownRevision);
+  if (record === undefined) return { response: new Response(null, { status: 204, headers: headers(origin) }) };
   const validated = workspaceStateSchema.safeParse(record?.data ?? createEmptyWorkspaceState());
-  if (!validated.success) return { error: reply(origin, 409, { status: "workspace_format" }) };
+  if (!validated.success) return { response: reply(origin, 409, { status: "workspace_format" }) };
   // Preserve the stored document, since schema transforms can add defaults outside the toolbox.
   return { authorization, data: (record?.data ?? validated.data) as typeof validated.data, revision: record?.revision ?? 0 };
 }
 
 export function GET(request: Request) {
   return requestWidget(request, async (origin) => {
-    const workspace = await openWorkspace(request, origin);
-    if (workspace.error) return workspace.error;
+    const knownRevision = parseKnownWorkspaceRevision(new URL(request.url).searchParams.get("knownRevision"));
+    const workspace = await openWorkspace(request, origin, knownRevision);
+    if (workspace.response) return workspace.response;
     return reply(origin, 200, collectionBoxView(workspace.data, workspace.revision));
   });
 }
@@ -83,7 +85,7 @@ export function GET(request: Request) {
 export function PATCH(request: Request) {
   return requestWidget(request, async (origin) => {
     const workspace = await openWorkspace(request, origin);
-    if (workspace.error) return workspace.error;
+    if (workspace.response) return workspace.response;
     const input = payload.safeParse(await request.json().catch(() => null));
     if (!input.success) return reply(origin, 400, { status: "invalid_input" });
     const { authorization, data, revision } = workspace;

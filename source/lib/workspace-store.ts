@@ -9,6 +9,25 @@ export type WorkspaceRecord = {
   revision: number;
 };
 
+// Compare inside Redis so old and new writers can keep using the same record.
+const readChangedWorkspaceScript = `
+local current = redis.call("GET", KEYS[1])
+local knownRevision = tonumber(ARGV[1])
+if not current then
+  if knownRevision == 0 then return 1 end
+  return false
+end
+local ok, record = pcall(cjson.decode, current)
+if ok and type(record) == "table" then
+  local revision = record.revision
+  if type(revision) ~= "number" or revision < 0 or revision % 1 ~= 0 then
+    revision = 0
+  end
+  if revision == knownRevision then return 1 end
+end
+return current
+`;
+
 const saveWorkspaceScript = `
 if #KEYS == 3 and redis.call("GET", KEYS[3]) ~= ARGV[3] then
   return -2
@@ -69,8 +88,22 @@ function keys(ownerId: AccountId) {
   };
 }
 
-export async function getWorkspaceRecord(ownerId: AccountId): Promise<WorkspaceRecord | null> {
-  const record = await getRedis().get<WorkspaceRecord>(keys(ownerId).workspace);
+export function parseKnownWorkspaceRevision(value: string | null): number | undefined {
+  if (value === null || !/^\d+$/.test(value)) return undefined;
+  const revision = Number(value);
+  return Number.isSafeInteger(revision) ? revision : undefined;
+}
+
+export function getWorkspaceRecord(ownerId: AccountId): Promise<WorkspaceRecord | null>;
+// Undefined means that the caller already has the requested revision.
+export function getWorkspaceRecord(ownerId: AccountId, knownRevision: number | undefined): Promise<WorkspaceRecord | null | undefined>;
+export async function getWorkspaceRecord(ownerId: AccountId, knownRevision?: number) {
+  const redis = getRedis();
+  const { workspace } = keys(ownerId);
+  const record = knownRevision === undefined
+    ? await redis.get<WorkspaceRecord>(workspace)
+    : await redis.eval<[number], WorkspaceRecord | 1 | null>(readChangedWorkspaceScript, [workspace], [knownRevision]);
+  if (record === 1) return undefined;
   if (!record) return null;
   return {
     data: record.data,

@@ -598,8 +598,9 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       const edit = editVersionRef.current;
       inFlight = true;
       try {
-        const response = await fetch(`/api/state?owner=${workspaceOwner}`, { cache: "no-store", signal: controller.signal });
-        if (!response.ok) return;
+        const params = new URLSearchParams({ owner: workspaceOwner, knownRevision: String(cloudRevisionRef.current) });
+        const response = await fetch(`/api/state?${params}`, { cache: "no-store", signal: controller.signal });
+        if (response.status === 204 || !response.ok) return;
         const result = await response.json();
         if (controller.signal.aborted || dirtyRef.current || saveEpochRef.current !== epoch || editVersionRef.current !== edit
           || !Number.isSafeInteger(result.revision) || result.revision <= cloudRevisionRef.current) return;
