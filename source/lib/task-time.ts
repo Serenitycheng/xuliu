@@ -45,6 +45,16 @@ export function detachRemovedParents<T extends { id: string; parentId?: string; 
     return task;
   });
 }
+
+export function deleteWorkTarget<S extends { tasks: { id: string; parentId?: string; parentMilestoneId?: string }[]; milestones: { id: string }[]; timeEntries: TimeEntry[] }>(state: S, target: WorkTarget): S {
+  const next = {
+    ...state,
+    tasks: target.kind === "task" ? state.tasks.filter((task) => task.id !== target.id) : state.tasks,
+    milestones: target.kind === "milestone" ? state.milestones.filter((node) => node.id !== target.id) : state.milestones,
+    timeEntries: state.timeEntries.filter((entry) => !entryMatches(entry, target)),
+  };
+  return { ...next, tasks: detachRemovedParents(state, next) };
+}
 export function descendantTasks<T extends NestedTask>(tasks: T[], target: WorkTarget): T[] {
   const result: T[] = [];
   const ids = new Set(target.kind === "task" ? [target.id] : []);

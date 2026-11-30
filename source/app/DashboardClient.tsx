@@ -12,9 +12,9 @@ import { CourseEventDialog } from "./CourseEventDialog";
 import { assessmentTypeLabel, assessmentTypeOptions, eventCourseChoices, eventCourseLabel, eventDateLabel, eventRequiresCompletion, migrateCourseEvents, scheduleHasElapsed } from "@/lib/course-events";
 import { isFormSaveEnter as isDialogSaveEnter, submitFormOnEnter } from "./form-keyboard";
 import { CourseReviewPoolDialog, DeferStudyDialog, ReviewPoolEntry, ReviewPoolToday } from "./CourseReviewPool";
-import { editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, setPoolEntryArchived, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
+import { deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, setPoolEntryArchived, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
 import FocusTimer, { usePomodoroTimer } from "./FocusTimer";
-import { defaultFocusSettings, descendantTasks, detachRemovedParents, entryMatches, parentError, type FocusSettings, type TimeEntry, type WorkTarget } from "@/lib/task-time";
+import { defaultFocusSettings, deleteWorkTarget, descendantTasks, detachRemovedParents, entryMatches, parentError, type FocusSettings, type TimeEntry, type WorkTarget } from "@/lib/task-time";
 import { upload as uploadBlob } from "@vercel/blob/client";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import type React from "react";
@@ -824,19 +824,25 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const requestWorkDeletion = (target: WorkTarget, title: string) => {
     const node = target.kind === "milestone" ? data.milestones.find((entry) => entry.id === target.id) : undefined;
     const entityLabel = node && !node.courseId ? "事项" : "任务";
+    const hasExamSteps = target.kind === "task" && data.tasks.some((task) => task.id === target.id && task.examSteps?.length);
     const childCount = data.tasks.filter((entry) => target.kind === "task" ? entry.parentId === target.id : entry.parentMilestoneId === target.id).length;
     deleteDialog(title, () => {
-      setData((current) => {
-        const next = {
-          ...current,
-          tasks: target.kind === "task" ? current.tasks.filter((entry) => entry.id !== target.id) : current.tasks,
-          milestones: target.kind === "milestone" ? current.milestones.filter((entry) => entry.id !== target.id) : current.milestones,
-          timeEntries: current.timeEntries.filter((entry) => !entryMatches(entry, target)),
-        };
-        return { ...next, tasks: detachRemovedParents(current, next) };
-      });
+      setData((current) => deleteWorkTarget(current, target));
       setWorkDetail(null);
-    }, `删除后，这一${entityLabel}的计时记录也会被移除。${childCount ? `其下 ${childCount} 个关联任务会保留并变为独立任务。` : ""}`);
+    }, `删除后，这一${entityLabel}的${hasExamSteps ? "小任务和" : ""}计时记录也会被移除。${childCount ? `其下 ${childCount} 个关联任务会保留并变为独立任务。` : ""}`);
+  };
+  const deleteLearningStage = (id: string) => {
+    if (readOnly) return;
+    const stage = data.reviewPool?.items.find((item) => item.id === id);
+    if (!stage || !window.confirm(`删除学习阶段「${stage.chapter}」？阶段内的小任务也会被移除。`)) return;
+    setData((current) => deleteReviewPoolItem(current, id));
+  };
+  const deleteExamStage = (id: string) => {
+    if (readOnly) return;
+    const stage = data.tasks.find((task) => task.id === id && isLinkedExamReviewTask(task, data.milestones));
+    if (!stage || !window.confirm(`删除训练阶段「${stage.title}」？阶段内的小任务和计时记录也会被移除。`)) return;
+    setData((current) => current.tasks.some((task) => task.id === id && isLinkedExamReviewTask(task, current.milestones))
+      ? deleteWorkTarget(current, { kind: "task", id }) : current);
   };
   useEffect(() => { setWorkDetail(null); }, [workspaceOwner]);
   const focusPanel = <FocusTimer controller={pomodoro} onSettings={value => setData(current => ({ ...current, focusSettings: value }))} />;
@@ -934,7 +940,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
         : { ...current, milestones: current.milestones.map((entry) => entry.id === advancingWork.id && isTaskNode(entry) ? advanceWorkForDate(entry, date, nextDate) : entry) });
       setAdvancingWork(null);
     }} />}
-    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen} onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onArchive={(id, archived) => changeReviewPoolItems((items) => setPoolEntryArchived(items, id, archived))} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => sameReviewCourse(left.course, right.course)))} onCreate={(item) => { if (!readOnly) setData((current) => !current.reviewPool || current.reviewPool.items.length >= 500 || current.reviewPool.items.some((existing) => existing.id === item.id) ? current : { ...current, reviewPool: { ...current.reviewPool, items: [...current.reviewPool.items, item] } }); }} renderSources={(item) => <ReviewPoolSourceDetails item={item} data={data} access={{ ownerId: workspaceOwner, readOnly, preview }} />} />}
+    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen} onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onDelete={deleteLearningStage} onArchive={(id, archived) => changeReviewPoolItems((items) => setPoolEntryArchived(items, id, archived))} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => sameReviewCourse(left.course, right.course)))} onCreate={(item) => { if (!readOnly) setData((current) => !current.reviewPool || current.reviewPool.items.length >= 500 || current.reviewPool.items.some((existing) => existing.id === item.id) ? current : { ...current, reviewPool: { ...current.reviewPool, items: [...current.reviewPool.items, item] } }); }} renderSources={(item) => <ReviewPoolSourceDetails item={item} data={data} access={{ ownerId: workspaceOwner, readOnly, preview }} />} />}
     {examPoolOpen !== null && !showExamTaskSettings && !dialog && <ExamReviewPoolDialog
       key={workspaceOwner + examPoolOpen} events={data.milestones} tasks={data.tasks} courses={data.courses} today={reviewDate} readOnly={readOnly}
       initialEventId={examPoolOpen} onClose={() => setExamPoolOpen(null)} onChange={changeExamReview}
@@ -949,6 +955,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
         setExamTaskDraft({ eventId });
       }}
       onEditTask={openExamTask}
+      onDeleteTask={deleteExamStage}
       onToggleTask={(id) => setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? withTaskCompletion(task, !task.done, dateKey()) : task) }))}
       onChangeSteps={(id, steps) => {
         if (readOnly) return;

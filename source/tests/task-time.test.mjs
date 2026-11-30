@@ -1,10 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendTimeEntry, descendantTasks, detachRemovedParents, elapsedSeconds, entryMatches, parentError, restoreFocusSession } from '../lib/task-time.ts';
+import { appendTimeEntry, deleteWorkTarget, descendantTasks, detachRemovedParents, elapsedSeconds, entryMatches, parentError, restoreFocusSession } from '../lib/task-time.ts';
 import { createEmptyWorkspaceState, workspaceStateSchema } from '../lib/workspace-state-schema.ts';
 
 const task = (id, extra = {}) => ({ id, title: id, area: '课内', source: '测试', done: false, today: true, elapsed: 0, ...extra });
 const node = { id: 'paper-node', title: '结课论文', date: '2026-09-17', time: '18:00', location: '', requirements: '保留要求', area: '课内', done: false };
+
+test('deleting an exam stage preserves the exam and independent linked tasks', () => {
+  const exam = { ...node, id: 'exam', assessmentType: 'exam' };
+  const phase = task('phase', { examEventId: exam.id, examSteps: [{ id: 'step', title: 'First chapter', done: true }] });
+  const linked = task('linked', { parentId: phase.id });
+  const entry = { id: 'timer', taskId: phase.id, minutes: 7, date: '2026-09-17', mode: 'pomodoro' };
+  const examTimer = { ...entry, id: 'exam-timer', taskId: exam.id, targetKind: 'milestone' };
+  const state = { ...createEmptyWorkspaceState(), tasks: [phase, linked], milestones: [exam], timeEntries: [entry, examTimer] };
+  const next = deleteWorkTarget(state, { kind: 'task', id: phase.id });
+  assert.deepEqual(next.tasks, [task('linked')]);
+  assert.deepEqual(next.milestones, [exam]);
+  assert.deepEqual(next.timeEntries, [examTimer]);
+  assert.equal(workspaceStateSchema.safeParse(next).success, true);
+});
 
 test('elapsed time follows timestamps across throttling, pauses, and custom durations', () => {
   const s = { id: 'round', target: {kind:'task',id:'t'}, mode:'pomodoro', duration: 600, elapsed: 20, startedAt: 1000 };

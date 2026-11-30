@@ -17,6 +17,7 @@ type ExamReviewTaskActions = {
   onPlanToday: (taskId: string) => void;
   onCancelToday: (taskId: string) => void;
   onArchiveTask: (taskId: string, archived: boolean) => void;
+  onDeleteTask: (taskId: string) => void;
   onChangeSteps: (taskId: string, steps: ReviewPoolStep[]) => void;
 };
 
@@ -51,7 +52,7 @@ function ExamTodaySummary({ summary: { todayTotal, todayCompleted } }: { summary
   return <span className="reviewPoolStepSummary">{todayCompleted ? todayCompleted === todayTotal ? `今日完成 ${todayCompleted} 项` : `今日完成 ${todayCompleted}/${todayTotal} 项` : `今日复习 ${todayTotal} 项`}</span>;
 }
 
-function ExamReviewTasks({ event, tasks, today, readOnly, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onChangeSteps }: Pick<ExamReviewProps, "tasks" | "today" | "readOnly"> & ExamReviewTaskActions & { event: ExamReviewEvent }) {
+function ExamReviewTasks({ event, tasks, today, readOnly, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onDeleteTask, onChangeSteps }: Pick<ExamReviewProps, "tasks" | "today" | "readOnly"> & ExamReviewTaskActions & { event: ExamReviewEvent }) {
   const [expandedStages, setExpandedStages] = useState(() => new Set<string>());
   const sectionId = useId();
   const legacySteps = event.examReview?.steps ?? [];
@@ -93,6 +94,7 @@ function ExamReviewTasks({ event, tasks, today, readOnly, onCreateTask, onEditTa
             onClick={() => selectedToday ? onCancelToday(task.id) : onPlanToday(task.id)}>{selectedToday ? "取消今天" : "今天做"}</button>}
           <button type="button" className="reviewPoolStepEdit" disabled={readOnly} aria-label={`修改训练阶段：${task.title}`} onClick={() => onEditTask(task.id)}>修改</button>
           <button type="button" className="reviewPoolStepRemove" disabled={readOnly} aria-label={`归档训练阶段：${task.title}`} onClick={() => onArchiveTask(task.id, true)}>归档</button>
+          {!readOnly && <button type="button" className="reviewPoolDelete" aria-label={`删除训练阶段：${task.title}`} onClick={() => onDeleteTask(task.id)}>删除</button>}
         </div>
         {expanded && <div id={detailId} className="examReviewStageSteps">
           <ReviewPoolSteps label={task.title} steps={task.examSteps} readOnly={readOnly} onChange={(steps) => onChangeSteps(task.id, steps)} />
@@ -101,7 +103,13 @@ function ExamReviewTasks({ event, tasks, today, readOnly, onCreateTask, onEditTa
       </li>;
     })}</ul>}
     {archivedTasks.length > 0 && <details className="reviewPoolArchive"><summary>已归档训练（{archivedTasks.length}）</summary><ul>
-      {archivedTasks.map((task) => <li key={task.id}><span className="reviewPoolStepTitle">{task.done ? "✓ " : ""}{task.title}</span>{!readOnly && <button type="button" className="textButton" onClick={() => onArchiveTask(task.id, false)}>恢复</button>}</li>)}
+      {archivedTasks.map((task) => <li key={task.id}>
+        <span className="reviewPoolStepTitle">{task.done ? "✓ " : ""}{task.title}</span>
+        {!readOnly && <span className="reviewPoolItemActions">
+          <button type="button" className="textButton" onClick={() => onArchiveTask(task.id, false)}>恢复</button>
+          <button type="button" className="reviewPoolDelete" aria-label={`删除训练阶段：${task.title}`} onClick={() => onDeleteTask(task.id)}>删除</button>
+        </span>}
+      </li>)}
     </ul></details>}
     {legacySteps.length > 0 && <div className="examReviewLegacyTasks"><p>以下旧训练任务已保留。任务数量达到上限时，腾出空间后刷新即可转换。</p><ul>{legacySteps.map((step) => <li key={step.id}><span aria-label={step.done ? "已完成" : "未完成"}>{step.done ? "✓" : "○"}</span><span className={`reviewPoolStepTitle${step.done ? " reviewPoolStepDone" : ""}`}>{step.title}</span></li>)}</ul></div>}
   </section>;
@@ -114,7 +122,7 @@ export function ExamReviewPoolEntry({ onOpen }: { onOpen: () => void }) {
   </button>;
 }
 
-export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, initialEventId, onClose, onChange, onCreateExam, onEditExam, onToggleExam, onExcludeExam, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onChangeSteps }: ExamReviewProps & {
+export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, initialEventId, onClose, onChange, onCreateExam, onEditExam, onToggleExam, onExcludeExam, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onDeleteTask, onChangeSteps }: ExamReviewProps & {
   initialEventId?: string;
   onClose: () => void;
   onCreateExam: () => void;
@@ -208,7 +216,7 @@ export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, 
           </button>
           {open && <div className="reviewPoolDetails examReviewExamDetails">
             <div className="reviewPoolItemActions"><button type="button" className="textButton" disabled={readOnly} onClick={() => onEditExam(event.id)}>修改考试</button><button type="button" className="textButton" disabled={readOnly} onClick={() => onToggleExam(event.id)}>{event.done ? "重新打开考试" : "标记考试结束"}</button><button type="button" className="textButton" disabled={readOnly} aria-label={`移出考试池：${event.title}`} title="仅移出考试池，保留原事项和复习内容" onClick={() => { onExcludeExam(event.id, true); setRemoved({ id: event.id, title: event.title }); }}>移出考试池</button></div>
-            <ExamReviewTasks event={event} tasks={relatedTasks} today={today} readOnly={readOnly} onCreateTask={onCreateTask} onEditTask={onEditTask} onToggleTask={onToggleTask} onPlanToday={onPlanToday} onCancelToday={onCancelToday} onArchiveTask={onArchiveTask} onChangeSteps={onChangeSteps} />
+            <ExamReviewTasks event={event} tasks={relatedTasks} today={today} readOnly={readOnly} onCreateTask={onCreateTask} onEditTask={onEditTask} onToggleTask={onToggleTask} onPlanToday={onPlanToday} onCancelToday={onCancelToday} onArchiveTask={onArchiveTask} onDeleteTask={onDeleteTask} onChangeSteps={onChangeSteps} />
             <label className="reviewPoolNote"><span>进度与备注</span><textarea aria-label={`${event.title} 复习进度与备注`} rows={3} maxLength={4000} value={review.note} disabled={readOnly} onChange={(change) => onChange(event.id, { note: change.target.value })} /></label>
           </div>}
         </li>;

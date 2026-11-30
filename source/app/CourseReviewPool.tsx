@@ -195,12 +195,13 @@ function ReviewPoolStepSummary({ item, today, id }: { item: ReviewPoolItem; toda
   return <span id={id} className="reviewPoolStepSummary">{text}</span>;
 }
 
-function ReviewPoolRow({ item, today, readOnly, onChange, onArchive, ordering, onEdit, editForm, expanded, onToggle, initialFocusRef, renderSources }: {
+function ReviewPoolRow({ item, today, readOnly, onChange, onArchive, onDelete, ordering, onEdit, editForm, expanded, onToggle, initialFocusRef, renderSources }: {
   item: ReviewPoolItem;
   today: string;
   readOnly: boolean;
   onChange: ReviewPoolChange;
   onArchive: () => void;
+  onDelete: () => void;
   ordering?: ReactNode;
   onEdit: () => void;
   editForm?: ReactNode;
@@ -227,7 +228,11 @@ function ReviewPoolRow({ item, today, readOnly, onChange, onArchive, ordering, o
           aria-label={`今天学：${item.course} ${item.chapter}`} onClick={() => onChange(item.id, { selectedDate: today })}>今天学</button> : null}
     </div>
     {expanded && <div className="reviewPoolDetails" id={detailId}>
-      {!readOnly && !editForm && <div className="reviewPoolItemActions"><button type="button" className="textButton" aria-label={`修改学习阶段：${item.course} ${item.chapter}`} onClick={onEdit}>修改阶段</button>{ordering}<button type="button" className="reviewPoolDelete" aria-label={`归档学习阶段：${item.course} ${item.chapter}`} onClick={onArchive}>归档阶段</button></div>}
+      {!readOnly && !editForm && <div className="reviewPoolItemActions">
+        <button type="button" className="textButton" aria-label={`修改学习阶段：${item.course} ${item.chapter}`} onClick={onEdit}>修改阶段</button>{ordering}
+        <button type="button" className="textButton" aria-label={`归档学习阶段：${item.course} ${item.chapter}`} onClick={onArchive}>归档阶段</button>
+        <button type="button" className="reviewPoolDelete" aria-label={`删除学习阶段：${item.course} ${item.chapter}`} onClick={onDelete}>删除阶段</button>
+      </div>}
       {editForm}
       <ReviewPoolSteps label={`${item.course} ${item.chapter}`} steps={item.steps} today={today} readOnly={readOnly} onChange={(steps) => onChange(item.id, { steps })} />
       <label className="reviewPoolNote"><span>进度与备注</span>
@@ -239,9 +244,10 @@ function ReviewPoolRow({ item, today, readOnly, onChange, onArchive, ordering, o
   </li>;
 }
 
-export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCreate, onArchive, onMove, courseNames, isCourseVisible, onClose, renderSources, initialItemId }: ReviewPoolProps & {
+export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCreate, onArchive, onDelete, onMove, courseNames, isCourseVisible, onClose, renderSources, initialItemId }: ReviewPoolProps & {
   onCreate: (item: ReviewPoolItem) => void;
   onArchive: (id: string, archived: boolean) => void;
+  onDelete: (id: string) => void;
   onMove: (id: string, direction: -1 | 1) => void;
   courseNames: string[];
   isCourseVisible: (course: string) => boolean;
@@ -311,13 +317,20 @@ export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCre
             onChange(item.id, names); setEditingId(null); setFocusItemId(item.id);
           }} /> : undefined}
           onArchive={() => { onArchive(item.id, true); setArchivedOpen(true); }} ordering={<PoolOrderControls label={item.chapter} index={index} total={courseItems.length} onMove={(direction) => onMove(item.id, direction)} />}
+          onDelete={() => onDelete(item.id)}
           expanded={expanded.has(item.id)} initialFocusRef={(focusItemId ?? initialItemId) === item.id ? initialFocusRef : undefined} renderSources={renderSources}
           onToggle={() => setExpanded((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />)}</ul>
       </details>)}
       {courses.length === 0 && !adding && <p className="reviewPoolStepSummary">暂无学习阶段</p>}
       {archivedItems.length > 0 && <details className="reviewPoolArchive" open={archivedOpen} onToggle={(event) => setArchivedOpen(event.currentTarget.open)}>
         <summary>已归档学习阶段（{archivedItems.length}）</summary>
-        <ul className="reviewPoolList">{archivedItems.map((item) => <li key={item.id}><span>{item.course} · {item.chapter}{item.done ? "（已完成）" : ""}</span>{!readOnly && <button type="button" className="textButton" onClick={() => onArchive(item.id, false)}>恢复</button>}</li>)}</ul>
+        <ul className="reviewPoolList">{archivedItems.map((item) => <li key={item.id}>
+          <span>{item.course} · {item.chapter}{item.done ? "（已完成）" : ""}</span>
+          {!readOnly && <span className="reviewPoolItemActions">
+            <button type="button" className="textButton" onClick={() => onArchive(item.id, false)}>恢复</button>
+            <button type="button" className="reviewPoolDelete" aria-label={`删除学习阶段：${item.course} ${item.chapter}`} onClick={() => onDelete(item.id)}>删除</button>
+          </span>}
+        </li>)}</ul>
       </details>}
     </div>
   </dialog>;
