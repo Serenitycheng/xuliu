@@ -13,15 +13,19 @@ export type ExamReviewEvent = {
 export type ExamReviewTask = {
   id: string; title: string; done: boolean; area: ExamReviewEvent["area"];
   source: string; today: boolean; elapsed: number;
-  examEventId?: string; examSelectedDate?: string; examArchived?: true; courseId?: string; mode?: "single" | "multi";
+  examEventId?: string; examSelectedDate?: string; examArchived?: true; examSteps?: ReviewPoolStep[]; courseId?: string; mode?: "single" | "multi";
   plannedDate?: string; completedDate?: string; showOnCalendar?: boolean;
 };
 
-type ExamReviewSelection = Pick<ExamReviewTask, "examEventId" | "examSelectedDate" | "examArchived">;
+type ExamReviewSelection = Pick<ExamReviewTask, "examEventId" | "examSelectedDate" | "examArchived" | "examSteps">;
 type ExamReviewIdentity = Pick<ExamReviewEvent, "id" | "courseId" | "assessmentType">;
 
+export function hasExamReviewSteps(task: Pick<ExamReviewTask, "examSteps">): boolean {
+  return task.examSteps?.some((step) => !step.archived) ?? false;
+}
+
 export function examReviewTaskSelectedOnDate(task: ExamReviewSelection, date: string): boolean {
-  return !task.examArchived && (!task.examEventId || isValidLocalDate(date) && task.examSelectedDate === date);
+  return !task.examArchived && (!task.examEventId || isValidLocalDate(date) && task.examSelectedDate === date && !hasExamReviewSteps(task));
 }
 
 export function setExamReviewTaskSelected<T extends ExamReviewSelection>(task: T, date: string | undefined): T {
@@ -32,7 +36,16 @@ export function setExamReviewTaskSelected<T extends ExamReviewSelection>(task: T
     const { examSelectedDate: _examSelectedDate, ...rest } = task;
     return rest as T;
   }
-  return task.examSelectedDate === date ? task : { ...task, examSelectedDate: date };
+  return task.examSelectedDate === date || hasExamReviewSteps(task) ? task : { ...task, examSelectedDate: date };
+}
+
+export function examReviewTodaySteps(tasks: Pick<ExamReviewTask, "id" | "title" | "examEventId" | "examArchived" | "examSteps">[], events: ExamReviewEvent[], date: string) {
+  const active = new Map(events.filter((event) => !event.done && isExamReviewEvent(event)).map((event) => [event.id, event]));
+  return tasks.flatMap((task) => {
+    const event = task.examEventId ? active.get(task.examEventId) : undefined;
+    if (!event || task.examArchived) return [];
+    return (task.examSteps ?? []).filter((step) => reviewPoolStepVisibleOnDate(step, date)).map((step) => ({ event, task, step }));
+  });
 }
 
 export function isLinkedExamReviewTask(task: Pick<ExamReviewTask, "examEventId">, milestones: ExamReviewIdentity[]): boolean {

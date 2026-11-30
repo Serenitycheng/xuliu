@@ -5,8 +5,8 @@ import DailyYiyan from "./DailyYiyan";
 import { useBackgroundAccent } from "./BackgroundAppearance";
 import { AppearanceMenu } from "./ThemePicker";
 import { WorkAdvanceButton, WorkAdvanceDialog, WorkProgressBadge } from "./WorkAdvance";
-import { ExamReviewPoolDialog, ExamReviewPoolEntry } from "./ExamReviewPool";
-import { examReviewTaskSelectedOnDate, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, withoutUnselectedExamReviewTasks } from "@/lib/exam-review-pool";
+import { ExamReviewPoolDialog, ExamReviewPoolEntry, ExamReviewToday } from "./ExamReviewPool";
+import { examReviewTaskSelectedOnDate, examReviewTodaySteps, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, withoutUnselectedExamReviewTasks } from "@/lib/exam-review-pool";
 import { normalizedHabit, toggledHabit } from "@/lib/habit-streak";
 import { CourseEventDialog } from "./CourseEventDialog";
 import { assessmentTypeLabel, assessmentTypeOptions, eventCourseChoices, eventCourseLabel, eventDateLabel, eventRequiresCompletion, migrateCourseEvents, scheduleHasElapsed } from "@/lib/course-events";
@@ -439,7 +439,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const [workDetail, setWorkDetail] = useState<WorkTarget | null>(null);
   const [advancingWork, setAdvancingWork] = useState<WorkTarget | null>(null);
   const [reviewPoolOpen, setReviewPoolOpen] = useState<string | null>(null);
-  const [examPoolOpen, setExamPoolOpen] = useState<string | null>(null);
+  const [examPoolOpen, setExamPoolOpen] = useState<{ eventId?: string; stageId?: string } | null>(null);
   const [examEventDraft, setExamEventDraft] = useState<string | null>(null);
   const [examTaskDraft, setExamTaskDraft] = useState<{ eventId: string; taskId?: string } | null>(null);
   const [reviewDate, setReviewDate] = useState(dateKey);
@@ -797,11 +797,25 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     if (readOnly) return;
     setData((current) => ({ ...current, milestones: current.milestones.map((node) => node.id === id ? updateExamReview(node, review, dateKey()) : node) }));
   };
+  const changeExamSteps = (id: string, change: (steps: ReviewPoolStep[]) => ReviewPoolStep[]) => {
+    if (readOnly) return;
+    const today = dateKey();
+    setData((current) => ({ ...current, tasks: current.tasks.map((task) => {
+      if (task.id !== id || task.examArchived || !isLinkedExamReviewTask(task, current.milestones)) return task;
+      const steps = task.examSteps ?? [];
+      return { ...task, examSteps: updateReviewPoolSteps(steps, change(steps), today) };
+    }) }));
+  };
   const reviewCourseVisible = reviewPoolCourseVisibility(data.courses);
   const todayReviewItems = data.reviewPool?.items.filter((item) => reviewCourseVisible(item.course)) ?? [];
-  const reviewCounts = reviewPoolTodayCounts(todayReviewItems, reviewDate);
-  const reviewToday = <ReviewPoolToday items={todayReviewItems} today={reviewDate} readOnly={readOnly} onChange={changeReviewItem} onOpenItem={setReviewPoolOpen} />;
-  const reviewEntry = <div className="reviewPoolEntries">{data.reviewPool && <ReviewPoolEntry onOpen={() => setReviewPoolOpen("")} />}<ExamReviewPoolEntry onOpen={() => setExamPoolOpen("")} /></div>;
+  const examToday = examReviewTodaySteps(data.tasks, data.milestones, reviewDate);
+  const learningCounts = reviewPoolTodayCounts(todayReviewItems, reviewDate);
+  const reviewCounts = { total: learningCounts.total + examToday.length, completed: learningCounts.completed + examToday.filter(({ step }) => step.done).length };
+  const reviewToday = <>
+    <ReviewPoolToday items={todayReviewItems} today={reviewDate} readOnly={readOnly} onChange={changeReviewItem} onOpenItem={setReviewPoolOpen} />
+    <ExamReviewToday rows={examToday} readOnly={readOnly} onChangeSteps={changeExamSteps} onOpenStage={(eventId, stageId) => setExamPoolOpen({ eventId, stageId })} />
+  </>;
+  const reviewEntry = <div className="reviewPoolEntries">{data.reviewPool && <ReviewPoolEntry onOpen={() => setReviewPoolOpen("")} />}<ExamReviewPoolEntry onOpen={() => setExamPoolOpen({})} /></div>;
   const todayTasks = taskListData.tasks.filter((task) => isLinkedExamReviewTask(task, data.milestones)
     ? !task.done || taskCompletionDate(task) === reviewDate
     : taskVisibleToday(task, reviewDate));
@@ -904,7 +918,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       setWorkDetail({ kind: "task", id: taskId });
       return;
     }
-    setExamPoolOpen(task.examEventId);
+    setExamPoolOpen({ eventId: task.examEventId, stageId: taskId });
     setExamTaskDraft({ eventId: task.examEventId, taskId });
   };
   const advancingItem = advancingWork?.kind === "task" ? data.tasks.find((entry) => entry.id === advancingWork.id) : data.milestones.find((entry) => entry.id === advancingWork?.id);
@@ -921,7 +935,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   return <div className={"shell design-" + designMode} style={{ "--accent": interfaceColor } as React.CSSProperties}>
     <aside className={`sidebar ${mobileNav ? "open" : ""}`}><button className="brand" onClick={() => navigate("today")}><span className="brandMark">序</span><span>序流</span></button><DailyYiyan /><div className="navGroup">{navItems.slice(0, 5).map((item) => <NavButton key={item.id} {...item} active={active} onClick={navigate} />)}</div><div className="navCaption">我的空间</div><div className="navGroup">{navItems.slice(5).map((item) => <NavButton key={item.id} {...item} active={active} onClick={navigate} />)}</div><button className="exportButton" onClick={exportData}>导出数据备份</button><button className="refreshButton" disabled={sync === "saving"} onClick={() => void reloadForUpdate()}>{sync === "saving" ? "保存后可刷新" : "↻ 刷新应用"}</button><a className="changelogLink" href="/changelog" target="_blank" rel="noreferrer">更新日志 ↗</a>{!preview && <button className="logoutButton" onClick={onLogout}>退出登录</button>}<div className="sidebarFoot"><span className={`syncDot ${sync}`} />{sync === "saving" ? "正在保存" : sync === "readonly" ? "正在查看只读空间" : sync === "error" ? "云端连接异常" : sync === "preview" ? "本地预览 · 不会写入云端" : "已保存到云端"}</div></aside>
     <main className="main">{preview && <div className="readOnlyBanner">本地预览 · 刷新后重置</div>}<header className="mobileHeader"><button className="iconButton" aria-label="打开导航" onClick={() => setMobileNav(true)}>☰</button><strong>序流</strong><div className="mobileHeaderActions"><button className="iconButton refreshIconButton" disabled={sync === "saving"} aria-label="刷新应用" title="刷新应用" onClick={() => void reloadForUpdate()}>↻</button><span className={`syncDot ${sync}`} /></div></header>{updateAvailable && <div className="updateBanner"><span>网站已有新版本，为避免继续使用旧页面，请先刷新。</span><button disabled={sync === "saving"} onClick={() => void reloadForUpdate()}>{sync === "saving" ? "等待保存" : "立即刷新"}</button></div>}{readOnly && <div className="readOnlyBanner">正在查看 <strong>{visibleAccount.displayName}</strong> 的空间 · 只读</div>}{!loaded ? <div className="workspaceLoading">正在载入空间…</div> : <>{workDetail ? <TaskDetail key={`${workspaceOwner}:${workDetail.kind}:${workDetail.id}`} target={workDetail} data={data} setData={setData} access={{ ownerId: workspaceOwner, readOnly, preview }} onOpen={setWorkDetail} onClose={() => setWorkDetail(null)} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} /> : detail ? <DetailRouter target={detail} data={taskListData} setData={setData} back={() => setDetail(null)} openWork={setWorkDetail} setDialog={setDialog} deleteDialog={deleteDialog} access={{ ownerId: workspaceOwner, readOnly, preview }} /> : <>
-{active === "today" && <TodayView onOpenIdeas={() => navigate("ideas")} onOpenExamPool={() => setExamPoolOpen("")} onOpenReviewPool={data.reviewPool ? () => setReviewPoolOpen("") : undefined} appearanceControls={<AppearanceMenu color={interfaceColor} presets={themePresets} designMode={designMode} onDesignChange={chooseDesignMode} onChange={chooseInterfaceColor} />} reviewToday={reviewToday} reviewCounts={reviewCounts} data={displayedData} setData={setData} tasks={todayTasks} milestones={todayCourseNodes} daily={daily} updateDaily={updateDaily} focusPanel={focusPanel} resetStudyPlan={resetStudyPlan} openWork={setWorkDetail} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} access={{ ownerId: workspaceOwner, readOnly, preview }} readOnly={readOnly} setPopup={setPopup} setDialog={setDialog} />}
+{active === "today" && <TodayView onOpenIdeas={() => navigate("ideas")} onOpenExamPool={() => setExamPoolOpen({})} onOpenReviewPool={data.reviewPool ? () => setReviewPoolOpen("") : undefined} appearanceControls={<AppearanceMenu color={interfaceColor} presets={themePresets} designMode={designMode} onDesignChange={chooseDesignMode} onChange={chooseInterfaceColor} />} reviewToday={reviewToday} reviewCounts={reviewCounts} data={displayedData} setData={setData} tasks={todayTasks} milestones={todayCourseNodes} daily={daily} updateDaily={updateDaily} focusPanel={focusPanel} resetStudyPlan={resetStudyPlan} openWork={setWorkDetail} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} access={{ ownerId: workspaceOwner, readOnly, preview }} readOnly={readOnly} setPopup={setPopup} setDialog={setDialog} />}
       {active === "timetable" && <TimetableViewV2 data={data} setData={setData} setDialog={setDialog} openCourse={(id) => setDetail({ type: "course", id })} deleteDialog={deleteDialog} dualSchool={workspaceOwner === "owner"} readOnly={readOnly} />}
       {active === "tasks" && <TaskOverviewView reviewPoolEntry={reviewEntry} data={displayedData} setData={setData} setDialog={setDialog} openWork={setWorkDetail} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} access={{ ownerId: workspaceOwner, readOnly, preview }} readOnly={readOnly} />}
       {active === "calendar" && <CalendarView data={displayedData} setData={setData} setDialog={setDialog} openWork={setWorkDetail} readOnly={readOnly} />}
@@ -942,8 +956,8 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     }} />}
     {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen} onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onDelete={deleteLearningStage} onArchive={(id, archived) => changeReviewPoolItems((items) => setPoolEntryArchived(items, id, archived))} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => sameReviewCourse(left.course, right.course)))} onCreate={(item) => { if (!readOnly) setData((current) => !current.reviewPool || current.reviewPool.items.length >= 500 || current.reviewPool.items.some((existing) => existing.id === item.id) ? current : { ...current, reviewPool: { ...current.reviewPool, items: [...current.reviewPool.items, item] } }); }} renderSources={(item) => <ReviewPoolSourceDetails item={item} data={data} access={{ ownerId: workspaceOwner, readOnly, preview }} />} />}
     {examPoolOpen !== null && !showExamTaskSettings && !dialog && <ExamReviewPoolDialog
-      key={workspaceOwner + examPoolOpen} events={data.milestones} tasks={data.tasks} courses={data.courses} today={reviewDate} readOnly={readOnly}
-      initialEventId={examPoolOpen} onClose={() => setExamPoolOpen(null)} onChange={changeExamReview}
+      key={JSON.stringify([workspaceOwner, examPoolOpen.eventId, examPoolOpen.stageId])} events={data.milestones} tasks={data.tasks} courses={data.courses} today={reviewDate} readOnly={readOnly}
+      initialEventId={examPoolOpen.eventId} initialStageId={examPoolOpen.stageId} onClose={() => setExamPoolOpen(null)} onChange={changeExamReview}
       onCreateTask={(eventId) => {
         if (readOnly) return;
         if (data.tasks.length >= 10_000) {
@@ -951,19 +965,13 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
           setPopup({ eyebrow: "考试池", title: "任务已达到上限", body: "请整理现有任务后再添加。" });
           return;
         }
-        setExamPoolOpen(eventId);
+        setExamPoolOpen({ eventId });
         setExamTaskDraft({ eventId });
       }}
       onEditTask={openExamTask}
       onDeleteTask={deleteExamStage}
       onToggleTask={(id) => setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? withTaskCompletion(task, !task.done, dateKey()) : task) }))}
-      onChangeSteps={(id, steps) => {
-        if (readOnly) return;
-        const today = dateKey();
-        setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id && !task.examArchived && isLinkedExamReviewTask(task, current.milestones)
-          ? { ...task, examSteps: updateReviewPoolSteps(task.examSteps ?? [], steps, today) }
-          : task) }));
-      }}
+      onChangeSteps={(id, steps) => changeExamSteps(id, () => steps)}
       onPlanToday={(id) => setData((current) => ({
         ...current, tasks: current.tasks.map((task) => task.id === id && !task.done && isLinkedExamReviewTask(task, current.milestones)
           ? setExamReviewTaskSelected(task, dateKey())
@@ -1004,7 +1012,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     {(examEventDraft === "new" || editingExam) && <CourseEventDialog key={examEventDraft} node={editingExam} defaultAssessmentType="exam" courses={data.courses} readOnly={readOnly} onClose={() => setExamEventDraft(null)} onSave={(node) => {
       if (readOnly) return;
       setData((current) => ({ ...current, milestones: current.milestones.some((item) => item.id === node.id) ? current.milestones.map((item) => item.id === node.id ? { ...node, ...(item.examReview ? { examReview: item.examReview } : {}) } : item) : [...current.milestones, node] }));
-      setExamEventDraft(null); setExamPoolOpen(node.id);
+      setExamEventDraft(null); setExamPoolOpen({ eventId: node.id });
     }} />}
     {(workDetail || detail || active !== "today") && pomodoro.session && !pomodoro.finished && <div className="activeFocusBar"><strong>番茄钟</strong><span>{formatClock(pomodoro.seconds)}</span><button type="button" onClick={() => navigate("today")}>查看番茄钟</button></div>}
     <AiAssistant accountName={account.displayName} activeWorkspaceOwner={workspaceOwner} activeWorkspaceName={visibleAccount.displayName} activeCourse={activeCourse ? { id: activeCourse.id, title: activeCourse.title, canInsert: !readOnly && !preview } : undefined} disabledReason={updateAvailable ? "网站已有新版本，请刷新页面后再使用 AI。" : aiDisabledReasonForSync(preview, sync)} onApplied={refreshAfterAi} onInsertCourseNote={insertAiCourseNote} />

@@ -112,13 +112,13 @@ function ReviewPoolCheck({ item, readOnly, onChange }: { item: ReviewPoolItem; r
     onClick={() => onChange(item.id, { done: !item.done })}>{item.done ? "✓" : ""}</button>;
 }
 
-function ReviewPoolStepCheck({ label, step, readOnly, onToggle }: { label: string; step: ReviewPoolStep; readOnly: boolean; onToggle: () => void }) {
+export function ReviewPoolStepCheck({ label, step, readOnly, onToggle }: { label: string; step: ReviewPoolStep; readOnly: boolean; onToggle: () => void }) {
   return <button type="button" role="checkbox" className="checkButton reviewPoolCheck" aria-checked={step.done}
     aria-label={`${step.done ? "标记小任务未完成" : "标记小任务完成"}：${label} ${step.title}`} disabled={readOnly}
     onClick={onToggle}>{step.done ? "✓" : ""}</button>;
 }
 
-function toggleReviewPoolStep(steps: ReviewPoolStep[], id: string) {
+export function toggleReviewPoolStep(steps: ReviewPoolStep[], id: string) {
   return steps.map((step) => step.id === id ? { ...step, done: !step.done, completedDate: undefined } : step);
 }
 

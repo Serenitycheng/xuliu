@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { examReviewSummary, examReviewTodayCounts, examReviewTaskSelectedOnDate, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, withoutUnselectedExamReviewTasks } from '../lib/exam-review-pool.ts';
+import { examReviewSummary, examReviewTodayCounts, examReviewTodaySteps, examReviewTaskSelectedOnDate, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, withoutUnselectedExamReviewTasks } from '../lib/exam-review-pool.ts';
 import { createReviewPoolStep, editReviewPoolStep, reviewPoolReadProjection, setPoolEntryArchived, updateReviewPoolSteps, withoutReviewPoolSources } from '../lib/course-review-pool.ts';
 import { aiCourseContextFromWorkspace } from '../lib/ai-course-context.ts';
 import { createEmptyWorkspaceState, workspaceStateSchema } from '../lib/workspace-state-schema.ts';
@@ -12,6 +12,30 @@ const today = '2026-11-03';
 const tomorrow = '2026-11-04';
 const event = (patch = {}) => ({ id: 'exam-1', title: '税务考试', date: '2026-11-17', time: '10:10', area: '课内', done: false, assessmentType: 'exam', location: '教室', requirements: '保留考试说明', ...patch });
 const stateWith = (node) => ({ ...createEmptyWorkspaceState(), milestones: [node] });
+
+test('today includes selected exam subtasks in place of the stage and retains same-day completion', () => {
+  const node = event();
+  const step = { id: 'chapter', title: '第一章', done: false, selectedDate: today };
+  const phase = { id: 'drill', title: '题库训练', area: '课内', source: '考试', done: false, today: false, elapsed: 0, examEventId: node.id, examSelectedDate: today,
+    examSteps: [step, { ...step, id: 'unplanned', selectedDate: undefined }, { ...step, id: 'archived', archived: true }] };
+  const state = workspaceStateSchema.parse(JSON.parse(JSON.stringify({ ...stateWith(node), tasks: [phase] })));
+  const saved = state.tasks[0];
+  assert.equal(saved.examSelectedDate, today);
+  assert.equal(examReviewTaskSelectedOnDate(saved, today), false);
+  assert.equal(setExamReviewTaskSelected(saved, tomorrow), saved);
+  assert.deepEqual(withoutUnselectedExamReviewTasks(state, today).tasks, []);
+  assert.deepEqual(examReviewTodaySteps([saved], [node], today).map((entry) => entry.step), [step]);
+  const completed = { ...saved, examSteps: updateReviewPoolSteps(saved.examSteps, saved.examSteps.map((item) => item.id === step.id ? { ...item, done: true } : item), today) };
+  assert.equal(examReviewTodaySteps([completed], [node], today)[0].step.completedDate, today);
+  assert.equal(completed.done, false);
+  const cancelled = { ...completed, examSteps: completed.examSteps.map((item) => ({ ...item, selectedDate: undefined })) };
+  assert.deepEqual(examReviewTodaySteps([cancelled], [node], today), []);
+  assert.deepEqual(examReviewTodaySteps([completed], [node], tomorrow), []);
+  assert.deepEqual(examReviewTodaySteps([{ ...saved, examArchived: true }], [node], today), []);
+  assert.deepEqual(examReviewTodaySteps([saved], [{ ...node, done: true }], today), []);
+  assert.deepEqual(examReviewTodaySteps([saved], [setExamReviewExcluded(node, true)], today), []);
+  assert.equal(examReviewTaskSelectedOnDate({ ...saved, examSteps: [] }, today), true);
+});
 
 test('exam stages retain nested steps through workspace saves without changing independent completion or today selection', () => {
   const phase = { id: 'drill', title: '题库训练', area: '课内', source: '考试', done: false, today: false, elapsed: 0, examEventId: 'exam-1', examSelectedDate: today, due: tomorrow };
