@@ -112,13 +112,19 @@ function ReviewPoolCheck({ item, readOnly, onChange }: { item: ReviewPoolItem; r
     onClick={() => onChange(item.id, { done: !item.done })}>{item.done ? "✓" : ""}</button>;
 }
 
-function ReviewPoolStepCheck({ item, step, readOnly, onChange }: { item: ReviewPoolItem; step: ReviewPoolStep; readOnly: boolean; onChange: ReviewPoolChange }) {
+function ReviewPoolStepCheck({ label, step, readOnly, onToggle }: { label: string; step: ReviewPoolStep; readOnly: boolean; onToggle: () => void }) {
   return <button type="button" role="checkbox" className="checkButton reviewPoolCheck" aria-checked={step.done}
-    aria-label={`${step.done ? "标记小任务未完成" : "标记小任务完成"}：${item.course} ${item.chapter} ${step.title}`} disabled={readOnly}
-    onClick={() => onChange(item.id, { steps: item.steps?.map((current) => current.id === step.id ? { ...current, done: !current.done, completedDate: undefined } : current) })}>{step.done ? "✓" : ""}</button>;
+    aria-label={`${step.done ? "标记小任务未完成" : "标记小任务完成"}：${label} ${step.title}`} disabled={readOnly}
+    onClick={onToggle}>{step.done ? "✓" : ""}</button>;
 }
 
-function ReviewPoolSteps({ item, today, readOnly, onChange }: Omit<ReviewPoolProps, "items"> & { item: ReviewPoolItem }) {
+function toggleReviewPoolStep(steps: ReviewPoolStep[], id: string) {
+  return steps.map((step) => step.id === id ? { ...step, done: !step.done, completedDate: undefined } : step);
+}
+
+export function ReviewPoolSteps({ label, steps = [], today, readOnly, onChange }: {
+  label: string; steps?: ReviewPoolStep[]; today?: string; readOnly: boolean; onChange: (steps: ReviewPoolStep[]) => void;
+}) {
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState("");
@@ -126,31 +132,30 @@ function ReviewPoolSteps({ item, today, readOnly, onChange }: Omit<ReviewPoolPro
   const [focusStep, setFocusStep] = useState<string | null>(null);
   const editRef = useRef<HTMLButtonElement>(null);
   useEffect(() => { if (focusStep) { editRef.current?.focus(); setFocusStep(null); } }, [focusStep]);
-  const steps = item.steps ?? [];
   const activeSteps = steps.filter((step) => !step.archived);
   const archivedSteps = steps.filter((step) => step.archived);
-  return <section className="reviewPoolSteps" aria-label={`${item.course} ${item.chapter} 小任务`}>
+  return <section className="reviewPoolSteps" aria-label={`${label} 小任务`}>
     <div className="reviewPoolStepsHead">{activeSteps.length > 0 && <span>小任务 · {activeSteps.filter((step) => step.done).length}/{activeSteps.length}</span>}
       {!readOnly && !adding && <button type="button" className="textButton" disabled={steps.length >= 50} onClick={() => { setEditing(null); setError(""); setAdding(true); }}>＋ 小任务</button>}</div>
     {activeSteps.length > 0 && <ul>{activeSteps.map((step, index) => <li key={step.id}>
       {editing?.id === step.id && !readOnly ? <form className="reviewPoolStepForm reviewPoolStepEditForm" aria-label={`修改小任务：${step.title}`} onKeyDown={submitFormOnEnter} onSubmit={(event) => {
         event.preventDefault();
-        try { onChange(item.id, { steps: editReviewPoolStep(steps, step.id, editing.title) }); setEditing(null); setFocusStep(step.id); setError(""); }
+        try { onChange(editReviewPoolStep(steps, step.id, editing.title)); setEditing(null); setFocusStep(step.id); setError(""); }
         catch (cause) { setError(cause instanceof Error ? cause.message : "暂时无法修改小任务"); }
       }}><input autoFocus aria-label="修改小任务内容" required maxLength={500} value={editing.title} onChange={(event) => { setEditing({ ...editing, title: event.target.value }); setError(""); }} /><button type="submit" className="textButton">保存</button><button type="button" className="textButton" onClick={() => { setEditing(null); setFocusStep(step.id); setError(""); }}>取消</button></form> : <>
-      <ReviewPoolStepCheck item={item} step={step} readOnly={readOnly} onChange={onChange} /><span className={`reviewPoolStepTitle${step.done ? " reviewPoolStepDone" : ""}`}>{step.title}</span>
-      {(step.selectedDate === today || !step.done) && <button type="button" className="textButton reviewPoolStepChoose" disabled={readOnly}
-        aria-label={`${step.selectedDate === today ? "取消今天的小任务" : "今天做小任务"}：${item.course} ${item.chapter} ${step.title}`}
-        onClick={() => onChange(item.id, { steps: steps.map((current) => current.id === step.id ? { ...current, selectedDate: step.selectedDate === today ? undefined : today } : current) })}>{step.selectedDate === today ? "取消今天" : "今天做"}</button>}
-      {!readOnly && <><button type="button" ref={focusStep === step.id ? editRef : undefined} className="reviewPoolStepEdit" aria-label={`修改小任务：${step.title}`} onClick={() => { setAdding(false); setEditing({ id: step.id, title: step.title }); setError(""); }}>修改</button><PoolOrderControls label={step.title} index={index} total={activeSteps.length} onMove={(direction) => onChange(item.id, { steps: movePoolEntry(steps, step.id, direction) })} /><button type="button" className="reviewPoolStepRemove" aria-label={`归档小任务：${step.title}`} onClick={() => onChange(item.id, { steps: setPoolEntryArchived(steps, step.id, true) })}>归档</button></>}
+      <ReviewPoolStepCheck label={label} step={step} readOnly={readOnly} onToggle={() => onChange(toggleReviewPoolStep(steps, step.id))} /><span className={`reviewPoolStepTitle${step.done ? " reviewPoolStepDone" : ""}`}>{step.title}</span>
+      {today !== undefined && (step.selectedDate === today || !step.done) && <button type="button" className="textButton reviewPoolStepChoose" disabled={readOnly}
+        aria-label={`${step.selectedDate === today ? "取消今天的小任务" : "今天做小任务"}：${label} ${step.title}`}
+        onClick={() => onChange(steps.map((current) => current.id === step.id ? { ...current, selectedDate: step.selectedDate === today ? undefined : today } : current))}>{step.selectedDate === today ? "取消今天" : "今天做"}</button>}
+      {!readOnly && <><button type="button" ref={focusStep === step.id ? editRef : undefined} className="reviewPoolStepEdit" aria-label={`修改小任务：${step.title}`} onClick={() => { setAdding(false); setEditing({ id: step.id, title: step.title }); setError(""); }}>修改</button><PoolOrderControls label={step.title} index={index} total={activeSteps.length} onMove={(direction) => onChange(movePoolEntry(steps, step.id, direction))} /><button type="button" className="reviewPoolStepRemove" aria-label={`归档小任务：${step.title}`} onClick={() => onChange(setPoolEntryArchived(steps, step.id, true))}>归档</button></>}
       </>}
     </li>)}</ul>}
     {archivedSteps.length > 0 && <details className="reviewPoolArchive"><summary>已归档小任务（{archivedSteps.length}）</summary>
-      <ul>{archivedSteps.map((step) => <li key={step.id}><span className="reviewPoolStepTitle">{step.done ? "✓ " : ""}{step.title}</span>{!readOnly && <button type="button" className="textButton" onClick={() => onChange(item.id, { steps: setPoolEntryArchived(steps, step.id, false) })}>恢复</button>}</li>)}</ul>
+      <ul>{archivedSteps.map((step) => <li key={step.id}><span className="reviewPoolStepTitle">{step.done ? "✓ " : ""}{step.title}</span>{!readOnly && <button type="button" className="textButton" onClick={() => onChange(setPoolEntryArchived(steps, step.id, false))}>恢复</button>}</li>)}</ul>
     </details>}
     {adding && !readOnly && <form className="reviewPoolStepForm" onKeyDown={submitFormOnEnter} onSubmit={(event) => {
       event.preventDefault();
-      try { const step = createReviewPoolStep(steps, draft, crypto.randomUUID()); onChange(item.id, { steps: [...steps, step] }); setDraft(""); setError(""); }
+      try { const step = createReviewPoolStep(steps, draft, crypto.randomUUID()); onChange([...steps, step]); setDraft(""); setError(""); }
       catch (cause) { setError(cause instanceof Error ? cause.message : "暂时无法添加小任务"); }
     }}><input autoFocus aria-label="小任务内容" required maxLength={500} value={draft} onChange={(event) => { setDraft(event.target.value); setError(""); }} /><button type="submit" className="textButton">添加</button><button type="button" className="textButton" onClick={() => { setAdding(false); setDraft(""); setError(""); }}>收起</button></form>}
     {error && <p className="reviewPoolStepError" role="alert">{error}</p>}
@@ -224,7 +229,7 @@ function ReviewPoolRow({ item, today, readOnly, onChange, onArchive, ordering, o
     {expanded && <div className="reviewPoolDetails" id={detailId}>
       {!readOnly && !editForm && <div className="reviewPoolItemActions"><button type="button" className="textButton" aria-label={`修改学习阶段：${item.course} ${item.chapter}`} onClick={onEdit}>修改阶段</button>{ordering}<button type="button" className="reviewPoolDelete" aria-label={`归档学习阶段：${item.course} ${item.chapter}`} onClick={onArchive}>归档阶段</button></div>}
       {editForm}
-      <ReviewPoolSteps item={item} today={today} readOnly={readOnly} onChange={onChange} />
+      <ReviewPoolSteps label={`${item.course} ${item.chapter}`} steps={item.steps} today={today} readOnly={readOnly} onChange={(steps) => onChange(item.id, { steps })} />
       <label className="reviewPoolNote"><span>进度与备注</span>
         <textarea value={item.note} readOnly={readOnly} maxLength={4000} rows={3}
           aria-label={`${item.course} ${item.chapter} 进度与备注`} onChange={(event) => onChange(item.id, { note: event.target.value })} />
@@ -333,7 +338,7 @@ export function ReviewPoolToday({ items, today, readOnly, onChange, onOpenItem }
           onClick={() => onChange(item.id, { selectedDate: undefined })}>取消今天</button>
       </div> : <button type="button" className="reviewPoolTodayCourse" aria-haspopup="dialog" onClick={() => onOpenItem(item.id)}>{item.course} · {item.chapter}<ReviewPoolStepSummary item={item} today={today} /></button>}
       <ul className="reviewPoolTodaySteps">{item.steps?.filter((step) => reviewPoolStepVisibleOnDate(step, today)).map((step) => <li className="reviewPoolTodayRow" key={step.id}>
-        <ReviewPoolStepCheck item={item} step={step} readOnly={readOnly} onChange={onChange} />
+        <ReviewPoolStepCheck label={`${item.course} ${item.chapter}`} step={step} readOnly={readOnly} onToggle={() => onChange(item.id, { steps: toggleReviewPoolStep(item.steps ?? [], step.id) })} />
         <button type="button" className={`reviewPoolTodayTitle reviewPoolTodayStepTitle${step.done ? " reviewPoolStepDone" : ""}`} aria-haspopup="dialog" onClick={() => onOpenItem(item.id)}>{item.course} · {item.chapter} · {step.title}</button>
         <button type="button" className="reviewPoolTodayCancel" disabled={readOnly} aria-label={`取消今天的小任务：${item.course} ${item.chapter} ${step.title}`}
           onClick={() => onChange(item.id, { steps: item.steps?.map((current) => current.id === step.id ? { ...current, selectedDate: undefined } : current) })}>取消今天</button>

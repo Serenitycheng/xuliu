@@ -52,6 +52,16 @@ export function editReviewPoolStep(steps: ReviewPoolStep[], id: string, title: s
   return next;
 }
 
+export function updateReviewPoolSteps(previous: ReviewPoolStep[], steps: ReviewPoolStep[], today: string): ReviewPoolStep[] {
+  if (!validReviewPoolSteps(steps)) throw new Error("每个复习项目最多 50 个小任务，内容最多 500 字，编号不能重复");
+  const previousById = new Map(previous.map((step) => [step.id, step]));
+  return steps.map((step) => {
+    if (step.done && step.completedDate === undefined && !previousById.get(step.id)?.done) return { ...step, completedDate: today };
+    if (!step.done) { const { completedDate: _completedDate, ...rest } = step; return rest; }
+    return step;
+  });
+}
+
 export function editReviewPoolItem(items: ReviewPoolItem[], id: string, draft: Pick<ReviewPoolDraft, "course" | "chapter">): ReviewPoolItem {
   const item = items.find((item) => item.id === id);
   if (!item) throw new Error("这个复习项目已不存在");
@@ -272,18 +282,14 @@ export function updateReviewPoolItem<T extends { reviewPool?: CourseReviewPool }
   if (!isValidLocalDate(currentDate) || patch.selectedDate !== undefined && !isValidLocalDate(patch.selectedDate)) throw new Error("请选择有效日期");
   if (patch.progress !== undefined && (!Number.isInteger(patch.progress) || patch.progress < 0 || patch.progress > 100)) throw new Error("进度应为 0–100");
   if (patch.note !== undefined && patch.note.length > 4000) throw new Error("备注最多 4000 字");
-  if (patch.steps !== undefined && !validReviewPoolSteps(patch.steps)) throw new Error("每个复习项目最多 50 个小任务，内容最多 500 字，编号不能重复");
   const original = state.reviewPool.items.find((item) => item.id === id);
+  const steps = patch.steps === undefined ? undefined : updateReviewPoolSteps(original?.steps ?? [], patch.steps, currentDate);
   const edited = original && (patch.course !== undefined || patch.chapter !== undefined)
     ? editReviewPoolItem(state.reviewPool.items, id, { course: patch.course ?? original.course, chapter: patch.chapter ?? original.chapter }) : undefined;
   return { ...state, reviewPool: { ...state.reviewPool, items: state.reviewPool.items.map((item) => {
     if (item.id !== id) return item;
     const next = { ...item, ...patch, ...(edited ? { course: edited.course, chapter: edited.chapter } : {}) };
-    if (patch.steps) next.steps = patch.steps.map((step) => {
-      if (step.done && step.completedDate === undefined && !item.steps?.find((current) => current.id === step.id)?.done) return { ...step, completedDate: currentDate };
-      if (!step.done) { const { completedDate: _completedDate, ...rest } = step; return rest; }
-      return step;
-    });
+    if (steps) next.steps = steps;
     if (patch.progress !== undefined) next.done = patch.progress === 100;
     if (patch.done === true) { next.done = true; next.progress = 100; }
     if (patch.done === false) { next.done = false; if (next.progress === 100) next.progress = item.previousProgress ?? 0; }

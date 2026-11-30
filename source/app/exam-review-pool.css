@@ -20,11 +20,18 @@
 .examReviewExcludedRow > .examReviewExamTitle { flex-basis: 160px; }
 .examReviewExcludedRow > button { flex-shrink: 0; }
 .examReviewSteps li { flex-wrap: wrap; }
+.examReviewSteps > ul > .examReviewStage { display: block; }
+.examReviewStageRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .examReviewSteps .reviewPoolStepTitle { flex-basis: 150px; }
 .examReviewSteps .reviewPoolStepForm { flex-wrap: wrap; }
 .examReviewTaskText { display: grid; gap: 3px; }
 .examReviewTaskText .taskTitleButton { font-weight: 500; overflow-wrap: anywhere; }
 .examReviewTaskMeta { color: var(--muted); font-size: 11px; line-height: 1.6; }
+.examReviewStageToggle { display: flex; align-items: center; flex-wrap: wrap; column-gap: 8px; }
+.examReviewStageCount { white-space: nowrap; }
+.examReviewStageToggle .reviewPoolDisclosure { margin-left: 0; }
+.examReviewStageSteps { margin: 8px 0 5px 28px; padding: 8px 12px; border-left: 1px solid var(--line); }
+.examReviewStageSteps .reviewPoolStepTitle { flex-basis: 100px; }
 .examReviewLegacyTasks { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .examReviewLegacyTasks > p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .todayPoolCompactLabel { display: none; }
@@ -39,6 +46,7 @@
   .examReviewPoolDialog .reviewPoolAddButton { padding: 7px; font-size: 11px; }
   .examReviewFilters input { flex-basis: 100%; }
   .examReviewExamToggle { gap: 8px; }
-  .examReviewSteps .reviewPoolStepTitle { flex-basis: calc(100% - 34px); }
-  .examReviewSteps .reviewPoolStepChoose { margin-left: 30px; }
+  .examReviewStageRow > .reviewPoolStepTitle { flex-basis: calc(100% - 34px); }
+  .examReviewStageRow > .reviewPoolStepChoose { margin-left: 30px; }
+  .examReviewStageSteps { margin-left: 20px; padding-inline: 8px; }
 }

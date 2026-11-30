@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { examReviewSummary, examReviewTodayCounts, examReviewTaskSelectedOnDate, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, withoutUnselectedExamReviewTasks } from '../lib/exam-review-pool.ts';
-import { createReviewPoolStep, editReviewPoolStep, reviewPoolReadProjection, withoutReviewPoolSources } from '../lib/course-review-pool.ts';
+import { createReviewPoolStep, editReviewPoolStep, reviewPoolReadProjection, setPoolEntryArchived, updateReviewPoolSteps, withoutReviewPoolSources } from '../lib/course-review-pool.ts';
 import { aiCourseContextFromWorkspace } from '../lib/ai-course-context.ts';
 import { createEmptyWorkspaceState, workspaceStateSchema } from '../lib/workspace-state-schema.ts';
 import { manualCalendarItems } from '../lib/calendar-items.ts';
@@ -12,6 +12,26 @@ const today = '2026-11-03';
 const tomorrow = '2026-11-04';
 const event = (patch = {}) => ({ id: 'exam-1', title: '税务考试', date: '2026-11-17', time: '10:10', area: '课内', done: false, assessmentType: 'exam', location: '教室', requirements: '保留考试说明', ...patch });
 const stateWith = (node) => ({ ...createEmptyWorkspaceState(), milestones: [node] });
+
+test('exam stages retain nested steps through workspace saves without changing independent completion or today selection', () => {
+  const phase = { id: 'drill', title: '题库训练', area: '课内', source: '考试', done: false, today: false, elapsed: 0, examEventId: 'exam-1', examSelectedDate: today, due: tomorrow };
+  const pending = createReviewPoolStep([], '第1章', 'step');
+  const completed = updateReviewPoolSteps([pending], [{ ...pending, done: true }], today);
+  const archived = setPoolEntryArchived(completed, pending.id, true);
+  const state = { ...stateWith(event()), tasks: [{ ...phase, examSteps: archived }] };
+  const saved = workspaceStateSchema.parse(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(saved, state);
+  assert.deepEqual(saved.tasks[0].examSteps, [{ ...pending, done: true, completedDate: today, archived: true }]);
+  assert.equal(saved.tasks[0].done, false);
+  assert.equal(examReviewTaskSelectedOnDate(saved.tasks[0], today), true);
+  assert.equal(saved.milestones[0].done, false);
+  const restored = setPoolEntryArchived(saved.tasks[0].examSteps, pending.id, false);
+  assert.deepEqual(updateReviewPoolSteps(restored, [{ ...restored[0], done: false, completedDate: undefined }], tomorrow), [pending]);
+  assert.deepEqual(workspaceStateSchema.parse({ ...state, tasks: [phase] }).tasks, [phase]);
+  for (const examSteps of [[pending, pending], [{ ...pending, completedDate: today }]]) {
+    assert.equal(workspaceStateSchema.safeParse({ ...state, tasks: [{ ...phase, examSteps }] }).success, false);
+  }
+});
 
 test('archived exam practice retains its history and leaves today, deadlines and the calendar', () => {
   const state = { ...stateWith(event()), tasks: [{

@@ -12,7 +12,7 @@ import { CourseEventDialog } from "./CourseEventDialog";
 import { assessmentTypeLabel, assessmentTypeOptions, eventCourseChoices, eventCourseLabel, eventDateLabel, eventRequiresCompletion, migrateCourseEvents, scheduleHasElapsed } from "@/lib/course-events";
 import { isFormSaveEnter as isDialogSaveEnter, submitFormOnEnter } from "./form-keyboard";
 import { CourseReviewPoolDialog, DeferStudyDialog, ReviewPoolEntry, ReviewPoolToday } from "./CourseReviewPool";
-import { editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, setPoolEntryArchived, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem } from "@/lib/course-review-pool";
+import { editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, setPoolEntryArchived, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
 import FocusTimer, { usePomodoroTimer } from "./FocusTimer";
 import { defaultFocusSettings, descendantTasks, detachRemovedParents, entryMatches, parentError, type FocusSettings, type TimeEntry, type WorkTarget } from "@/lib/task-time";
 import { upload as uploadBlob } from "@vercel/blob/client";
@@ -93,7 +93,7 @@ export type Block = {
 };
 type Milestone = CourseNode;
 type ReviewStudyDraft = { node: Milestone; edited?: boolean };
-type TaskItem = { parentId?: string; parentMilestoneId?: string; examEventId?: string; examSelectedDate?: string; examArchived?: true; courseId?: string; requirements?: string; attachments?: NodeAttachment[]; parentCandidate?: boolean; blocks?: Block[]; id: string; title: string; area: Area; source: string; due?: string; dueTime?: string; plannedDate?: string; progressedDates?: string[]; showOnCalendar?: boolean; dismissedTodayDate?: string; completedDate?: string; done: boolean; today: boolean; elapsed: number; mode?: TaskMode; startDate?: string; status?: TaskProgressStatus; progress?: number; progressLogs?: TaskProgressLog[] };
+type TaskItem = { parentId?: string; parentMilestoneId?: string; examEventId?: string; examSelectedDate?: string; examArchived?: true; examSteps?: ReviewPoolStep[]; courseId?: string; requirements?: string; attachments?: NodeAttachment[]; parentCandidate?: boolean; blocks?: Block[]; id: string; title: string; area: Area; source: string; due?: string; dueTime?: string; plannedDate?: string; progressedDates?: string[]; showOnCalendar?: boolean; dismissedTodayDate?: string; completedDate?: string; done: boolean; today: boolean; elapsed: number; mode?: TaskMode; startDate?: string; status?: TaskProgressStatus; progress?: number; progressLogs?: TaskProgressLog[] };
 type PageNode = { id: string; space: "thoughts" | "free"; parentId: string | null; title: string; kind: "folder" | "page"; blocks: Block[] };
 type CourseSlot = { id: string; weekday: number; start: string; end: string; location: string; weeks?: string; source?: "manual" | "pku" | "bit" | "ics" };
 type AcademicImportPreset = "pku" | "bit";
@@ -950,6 +950,13 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       }}
       onEditTask={openExamTask}
       onToggleTask={(id) => setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? withTaskCompletion(task, !task.done, dateKey()) : task) }))}
+      onChangeSteps={(id, steps) => {
+        if (readOnly) return;
+        const today = dateKey();
+        setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id && !task.examArchived && isLinkedExamReviewTask(task, current.milestones)
+          ? { ...task, examSteps: updateReviewPoolSteps(task.examSteps ?? [], steps, today) }
+          : task) }));
+      }}
       onPlanToday={(id) => setData((current) => ({
         ...current, tasks: current.tasks.map((task) => task.id === id && !task.done && isLinkedExamReviewTask(task, current.milestones)
           ? setExamReviewTaskSelected(task, dateKey())
@@ -1422,7 +1429,7 @@ function TimetableView({ data, setData, setDialog, openCourse, deleteDialog }: {
 }
 
 function preserveTaskContent(current: TaskItem, settings: TaskItem): TaskItem {
-  return { ...settings, examSelectedDate: current.examSelectedDate, elapsed: current.elapsed, blocks: current.blocks };
+  return { ...settings, examSelectedDate: current.examSelectedDate, examSteps: current.examSteps, elapsed: current.elapsed, blocks: current.blocks };
 }
 
 function TaskDetail({ target, data, setData, access, onOpen, onClose, requestDelete, postponeWork, advanceWork, cancelToday }: {
@@ -1753,10 +1760,12 @@ function TaskSettingsDialog({ task, tasks, milestones, courses, learning, preset
     if (openDetailAfterSave.current) onOpenDetail?.();
   };
   const history = [...(task?.progressLogs ?? [])].reverse().slice(0, 5);
-  return <div className="dialogScrim" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target && !attachmentsPending) onClose(); }}><form className="appDialog taskSettingsDialog" role="dialog" aria-modal="true" aria-label={task ? "修改任务" : "新增任务"} onSubmit={submit} onKeyDown={(event) => { if (isDialogSaveEnter(event)) { event.preventDefault(); openDetailAfterSave.current = false; event.currentTarget.requestSubmit(saveButtonRef.current ?? undefined); } }}>
-    <div className="dialogHead"><div><span>任务设置</span><h2>{task ? "修改任务" : "新增任务"}</h2>{linkedExam && <p>关联考试 · {linkedExam.title}</p>}</div><button type="button" aria-label="关闭" disabled={attachmentsPending} onClick={onClose}>×</button></div>
+  const titleLabel = linkedExam ? "训练阶段" : "任务";
+  const heading = `${task ? "修改" : "新增"}${titleLabel}`;
+  return <div className="dialogScrim" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target && !attachmentsPending) onClose(); }}><form className="appDialog taskSettingsDialog" role="dialog" aria-modal="true" aria-label={heading} onSubmit={submit} onKeyDown={(event) => { if (isDialogSaveEnter(event)) { event.preventDefault(); openDetailAfterSave.current = false; event.currentTarget.requestSubmit(saveButtonRef.current ?? undefined); } }}>
+    <div className="dialogHead"><div><span>{titleLabel}设置</span><h2>{heading}</h2>{linkedExam && <p>关联考试 · {linkedExam.title}</p>}</div><button type="button" aria-label="关闭" disabled={attachmentsPending} onClick={onClose}>×</button></div>
     <div className="taskPrimaryFields">
-      <label className="taskTitleField"><span>任务名称</span><input autoFocus required maxLength={500} value={title} placeholder="要完成什么？" onChange={(event) => setTitle(event.target.value)} /></label>
+      <label className="taskTitleField"><span>{titleLabel}名称</span><input autoFocus required maxLength={500} value={title} placeholder="要完成什么？" onChange={(event) => setTitle(event.target.value)} /></label>
       <div className={"taskClassificationFields" + (origin === "other" ? " otherTask" : "")}>
         <div className="taskOriginField"><span>任务分类</span><div className="taskOriginPicker" role="group" aria-label="任务类型"><button type="button" aria-pressed={origin === "course"} className={origin === "course" ? "active" : ""} onClick={() => updateOrigin("course")}>学习任务</button><button type="button" aria-pressed={origin === "other"} className={origin === "other" ? "active" : ""} onClick={() => updateOrigin("other")}>其他任务</button></div></div>
         {origin === "course" && <label><span>所属学习科目</span><select value={courseId} onChange={(event) => { const value = event.target.value; const subject = subjectOptions.find((item) => item.id === value); setCourseId(value); setArea(subject?.area ?? "课内"); setSource(subject?.title ?? "学习任务"); }}><option value="">请选择学习科目</option>{keepExistingSubject && <option value={courseId} disabled>{existingCourse?.ended ? `${existingCourse.title}（已结课）` : existingCourse?.title ?? task?.source ?? "原关联科目"}</option>}{classroomSubjects.length > 0 && <optgroup label="课内学习科目">{classroomSubjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.title}</option>)}</optgroup>}{extracurricularSubjects.length > 0 && <optgroup label="课外学习科目">{extracurricularSubjects.map((subject) => <option value={subject.id} key={subject.id}>{subject.title}</option>)}</optgroup>}</select></label>}

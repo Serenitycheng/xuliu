@@ -116,6 +116,18 @@ const examReview = z.object({
   }
 });
 
+const reviewPoolSteps = z.array(z.object({
+  id, title: shortText.refine((value) => Boolean(value.trim()), "请填写小任务内容"),
+  done: z.boolean(), selectedDate: date.optional(), completedDate: date.optional(), archived: z.literal(true).optional(),
+}).strict()).max(50).superRefine((steps, context) => {
+  const ids = new Set<string>();
+  for (const [index, step] of steps.entries()) {
+    if (ids.has(step.id)) context.addIssue({ code: "custom", path: [index, "id"], message: "小任务编号不能重复" });
+    ids.add(step.id);
+    if (!step.done && step.completedDate) context.addIssue({ code: "custom", path: [index, "completedDate"], message: "未完成的小任务不能设置完成日期" });
+  }
+});
+
 const courseReviewPool = z.object({
   version: z.literal(1),
   items: z.array(z.object({
@@ -130,7 +142,7 @@ const courseReviewPool = z.object({
     selectedDate: date.optional(),
     completedDate: date.optional(),
     sources: z.array(z.object({ kind: z.enum(["task", "milestone"]), id }).strict()).max(2_000),
-    steps: z.array(z.object({ id, title: shortText.refine((value) => Boolean(value.trim()), "请填写小任务内容"), done: z.boolean(), selectedDate: date.optional(), completedDate: date.optional(), archived: z.literal(true).optional() }).strict()).max(50).optional(),
+    steps: reviewPoolSteps.optional(),
   }).strict()).max(500),
   removedSources: z.array(z.object({ kind: z.enum(["task", "milestone"]), id }).strict()).max(30_000).optional(),
 }).strict().superRefine((pool, context) => {
@@ -139,10 +151,6 @@ const courseReviewPool = z.object({
   for (const [index, item] of pool.items.entries()) {
     if (ids.has(item.id)) context.addIssue({ code: "custom", path: ["items", index, "id"], message: "复习章节编号不能重复" });
     ids.add(item.id);
-    if (new Set(item.steps?.map((step) => step.id)).size !== (item.steps?.length ?? 0)) context.addIssue({ code: "custom", path: ["items", index, "steps"], message: "小任务编号不能重复" });
-    for (const [stepIndex, step] of (item.steps ?? []).entries()) {
-      if (!step.done && step.completedDate) context.addIssue({ code: "custom", path: ["items", index, "steps", stepIndex, "completedDate"], message: "未完成的小任务不能设置完成日期" });
-    }
     if (item.done !== (item.progress === 100)) context.addIssue({ code: "custom", path: ["items", index, "progress"], message: "复习进度与完成状态不一致" });
     if (!item.done && item.completedDate) context.addIssue({ code: "custom", path: ["items", index, "completedDate"], message: "未完成的章节不能设置完成日期" });
     if (!item.done && item.previousProgress !== undefined) context.addIssue({ code: "custom", path: ["items", index, "previousProgress"], message: "未完成的章节不需要保存完成前进度" });
@@ -164,7 +172,7 @@ export const workspaceStateSchema = z.object({
   reviewPool: courseReviewPool.optional(),
   tasks: z.array(z.object({
     id, title: shortText, area, source: shortText, due: date.optional(), done: z.boolean(), completedDate: date.optional(), dismissedTodayDate: date.optional(), today: z.boolean(), elapsed: z.number().int().min(0).max(10_000_000),
-    parentId: id.optional(), parentMilestoneId: id.optional(), examEventId: id.optional(), examSelectedDate: date.optional(), examArchived: z.literal(true).optional(), courseId: id.optional(), showOnCalendar: z.boolean().optional(), progressedDates: z.array(date).max(36_600).optional(), blocks: z.array(block).max(2000).optional(),
+    parentId: id.optional(), parentMilestoneId: id.optional(), examEventId: id.optional(), examSelectedDate: date.optional(), examArchived: z.literal(true).optional(), examSteps: reviewPoolSteps.optional(), courseId: id.optional(), showOnCalendar: z.boolean().optional(), progressedDates: z.array(date).max(36_600).optional(), blocks: z.array(block).max(2000).optional(),
     requirements: text.optional(), attachments: z.array(storedAttachment).max(50).optional(), parentCandidate: z.boolean().optional(),
     mode: z.enum(["single", "multi"]).optional(), startDate: date.optional(), dueTime: time.optional(), plannedDate: date.optional(), status: taskStatus.optional(), progress: z.number().int().min(0).max(100).optional(), progressLogs: z.array(taskProgressLog).max(2_000).optional(),
   }).strict().superRefine((task, context) => {
