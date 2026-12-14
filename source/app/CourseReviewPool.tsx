@@ -244,7 +244,7 @@ function ReviewPoolRow({ item, today, readOnly, onChange, onArchive, onDelete, o
   </li>;
 }
 
-export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCreate, onArchive, onDelete, onMove, courseNames, isCourseVisible, onClose, renderSources, initialItemId }: ReviewPoolProps & {
+export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCreate, onArchive, onDelete, onMove, courseNames, isCourseVisible, onClose, renderSources, initialItemId, importer }: ReviewPoolProps & {
   onCreate: (item: ReviewPoolItem) => void;
   onArchive: (id: string, archived: boolean) => void;
   onDelete: (id: string) => void;
@@ -254,12 +254,14 @@ export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCre
   onClose: () => void;
   renderSources?: (item: ReviewPoolItem) => ReactNode;
   initialItemId?: string;
+  importer?: ReactNode;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const initialFocusRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const createButton = useRef<HTMLButtonElement>(null);
   const [adding, setAdding] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [focusItemId, setFocusItemId] = useState<string | null>(null);
   const [draft, setDraft] = useState({ course: "", chapter: "", note: "" });
@@ -286,10 +288,12 @@ export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCre
   return <dialog className="reviewPoolDialog" ref={dialogRef} aria-labelledby={titleId}
     onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header className="reviewPoolHead"><h2 id={titleId}>知识学习池</h2><div className="reviewPoolHeadActions">
-      {!readOnly && <button type="button" ref={createButton} className="softButton reviewPoolAddButton" disabled={items.length >= 500} aria-expanded={adding} onClick={() => { setEditingId(null); setAdding(!adding); setError(""); }}>＋ 学习阶段</button>}
+      {!readOnly && importer && <button type="button" className="softButton reviewPoolAddButton" aria-expanded={importOpen} onClick={() => { setAdding(false); setEditingId(null); setImportOpen(!importOpen); }}>批量导入</button>}
+      {!readOnly && <button type="button" ref={createButton} className="softButton reviewPoolAddButton" disabled={items.length >= 500} aria-expanded={adding} onClick={() => { setImportOpen(false); setEditingId(null); setAdding(!adding); setError(""); }}>＋ 学习阶段</button>}
       <button type="button" className="reviewPoolClose" aria-label="关闭知识学习池" onClick={onClose}>×</button></div>
     </header>
     <div className="reviewPoolContents">
+      {!readOnly && importOpen && importer}
       {adding && !readOnly && <form className="reviewPoolAddForm" onKeyDown={submitFormOnEnter} onSubmit={(event) => {
         event.preventDefault();
         try {
@@ -339,7 +343,7 @@ export function CourseReviewPoolDialog({ items, today, readOnly, onChange, onCre
 export function ReviewPoolToday({ items, today, readOnly, onChange, onOpenItem }: ReviewPoolProps & { onOpenItem: (id: string) => void }) {
   const selected = items.filter((item) => !item.archived && (reviewPoolItemVisibleOnDate(item, today) || item.steps?.some((step) => reviewPoolStepVisibleOnDate(step, today))));
   if (!selected.length) return null;
-  return <section className="panel reviewPoolToday" aria-label="今日学习">
+  return <section className="reviewPoolToday" aria-label="今日学习">
     <h2>今日学习</h2>
     <ul className="reviewPoolList">{selected.map((item) => <li className="reviewPoolTodayGroup" key={item.id}>
       {reviewPoolItemVisibleOnDate(item, today) ? <div className={`reviewPoolTodayRow${item.done ? " reviewPoolDone" : ""}`}>

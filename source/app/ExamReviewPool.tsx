@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { reviewPoolStepTodayCounts, type ReviewPoolStep } from "@/lib/course-review-pool";
 import { examReviewSummary, examReviewTaskSelectedOnDate, hasExamReviewSteps, isExamReviewCandidate, isExamReviewEvent, type examReviewTodaySteps, type ExamReviewData, type ExamReviewEvent } from "@/lib/exam-review-pool";
 import { defaultTaskPlannedDate, taskCompletionDate, taskDeadlineLabel, taskModeOf, taskProgressOf, taskStatusOf, type TaskScheduleLike } from "@/lib/task-progress";
@@ -123,9 +123,10 @@ export function ExamReviewPoolEntry({ onOpen }: { onOpen: () => void }) {
   </button>;
 }
 
-export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, initialEventId, initialStageId, onClose, onChange, onCreateExam, onEditExam, onToggleExam, onExcludeExam, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onDeleteTask, onChangeSteps }: ExamReviewProps & {
+export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, initialEventId, initialStageId, onClose, onChange, onCreateExam, onEditExam, onToggleExam, onExcludeExam, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onDeleteTask, onChangeSteps, importer }: ExamReviewProps & {
   initialEventId?: string;
   initialStageId?: string;
+  importer?: ReactNode;
   onClose: () => void;
   onCreateExam: () => void;
   onEditExam: (eventId: string) => void;
@@ -138,6 +139,7 @@ export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, 
   const undoRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const [query, setQuery] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
   const [scope, setScope] = useState<"active" | "finished" | "excluded">(() => {
     const initial = events.find((event) => event.id === initialEventId);
     return initial?.examReview?.excluded ? "excluded" : initial?.done ? "finished" : "active";
@@ -185,10 +187,12 @@ export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, 
   }, []);
   return <dialog ref={dialogRef} className="reviewPoolDialog examReviewPoolDialog" aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); onClose(); }}>
     <header className="reviewPoolHead"><h2 id={titleId}>考试池</h2><div className="reviewPoolHeadActions">
+      {!readOnly && importer && <button type="button" className="softButton reviewPoolAddButton" aria-expanded={importOpen} onClick={() => setImportOpen(!importOpen)}>批量导入</button>}
       <button type="button" className="softButton reviewPoolAddButton" disabled={readOnly} onClick={onCreateExam}>＋ 新增考试</button>
       <button type="button" ref={closeRef} className="reviewPoolClose" aria-label="关闭考试池" onClick={onClose}>×</button>
     </div></header>
     <div className="reviewPoolContents">
+      {!readOnly && importOpen && importer}
       <div className="examReviewFilters"><div className="examReviewScope" aria-label="考试状态"><button type="button" aria-pressed={scope === "active"} onClick={() => setScope("active")}>未结束 <span>{exams.filter((event) => !event.done).length}</span></button><button type="button" aria-pressed={scope === "finished"} onClick={() => setScope("finished")}>已结束 <span>{exams.filter((event) => event.done).length}</span></button>{(excluded.length > 0 || scope === "excluded") && <button type="button" aria-pressed={scope === "excluded"} onClick={() => setScope("excluded")}>已移出 <span>{excluded.length}</span></button>}</div>
         <input type="search" aria-label="搜索考试" placeholder="搜索考试或课程" value={query} onChange={(event) => setQuery(event.target.value)} />
       </div>

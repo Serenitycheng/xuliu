@@ -12,6 +12,9 @@ import { CourseEventDialog } from "./CourseEventDialog";
 import { assessmentTypeLabel, assessmentTypeOptions, eventCourseChoices, eventCourseLabel, eventDateLabel, eventRequiresCompletion, migrateCourseEvents, scheduleHasElapsed } from "@/lib/course-events";
 import { isFormSaveEnter as isDialogSaveEnter, submitFormOnEnter } from "./form-keyboard";
 import { CourseReviewPoolDialog, DeferStudyDialog, ReviewPoolEntry, ReviewPoolToday } from "./CourseReviewPool";
+import { PoolImportForm } from "./PoolImportForm";
+import { preparePoolImport, type PoolImportTarget } from "@/lib/pool-import";
+import type { PoolImportPlan } from "@/lib/pool-import-script";
 import { deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, setPoolEntryArchived, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
 import FocusTimer, { usePomodoroTimer } from "./FocusTimer";
 import { defaultFocusSettings, deleteWorkTarget, descendantTasks, detachRemovedParents, entryMatches, parentError, type FocusSettings, type TimeEntry, type WorkTarget } from "@/lib/task-time";
@@ -784,6 +787,15 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const daily = data.daily[today] ?? { note: "", gain: "", problem: "", feeling: "", tomorrow: "" };
   const displayedData = withoutReviewPoolSources(data);
   const taskListData = withoutUnselectedExamReviewTasks(displayedData, reviewDate);
+  const applyPoolImport = (plan: PoolImportPlan, target: PoolImportTarget) => {
+    if (readOnly) throw new Error("当前空间仅供查看。");
+    const { patch, stages, steps } = preparePoolImport(data, plan, target, () => crypto.randomUUID());
+    if (!stages && !steps) throw new Error("没有新的阶段或小任务可导入。");
+    if (new TextEncoder().encode(JSON.stringify({ data: { ...data, ...patch }, baseRevision: cloudRevisionRef.current })).length > 2_000_000) {
+      throw new Error("导入后将超过云端保存上限，请减少本次导入的内容。");
+    }
+    setData((current) => ({ ...current, ...patch }));
+  };
   const changeReviewItem = (id: string, patch: Partial<Pick<ReviewPoolItem, "course" | "chapter" | "progress" | "note" | "done" | "selectedDate" | "steps">>) => {
     setData((current) => updateReviewPoolItem(current, id, patch, dateKey()));
   };
@@ -954,10 +966,13 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
         : { ...current, milestones: current.milestones.map((entry) => entry.id === advancingWork.id && isTaskNode(entry) ? advanceWorkForDate(entry, date, nextDate) : entry) });
       setAdvancingWork(null);
     }} />}
-    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen} onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onDelete={deleteLearningStage} onArchive={(id, archived) => changeReviewPoolItems((items) => setPoolEntryArchived(items, id, archived))} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => sameReviewCourse(left.course, right.course)))} onCreate={(item) => { if (!readOnly) setData((current) => !current.reviewPool || current.reviewPool.items.length >= 500 || current.reviewPool.items.some((existing) => existing.id === item.id) ? current : { ...current, reviewPool: { ...current.reviewPool, items: [...current.reviewPool.items, item] } }); }} renderSources={(item) => <ReviewPoolSourceDetails item={item} data={data} access={{ ownerId: workspaceOwner, readOnly, preview }} />} />}
+    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen}
+      importer={<PoolImportForm kind="learning" workspace={data} onApply={applyPoolImport} />}
+      onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onDelete={deleteLearningStage} onArchive={(id, archived) => changeReviewPoolItems((items) => setPoolEntryArchived(items, id, archived))} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => sameReviewCourse(left.course, right.course)))} onCreate={(item) => { if (!readOnly) setData((current) => !current.reviewPool || current.reviewPool.items.length >= 500 || current.reviewPool.items.some((existing) => existing.id === item.id) ? current : { ...current, reviewPool: { ...current.reviewPool, items: [...current.reviewPool.items, item] } }); }} renderSources={(item) => <ReviewPoolSourceDetails item={item} data={data} access={{ ownerId: workspaceOwner, readOnly, preview }} />} />}
     {examPoolOpen !== null && !showExamTaskSettings && !dialog && <ExamReviewPoolDialog
       key={JSON.stringify([workspaceOwner, examPoolOpen.eventId, examPoolOpen.stageId])} events={data.milestones} tasks={data.tasks} courses={data.courses} today={reviewDate} readOnly={readOnly}
       initialEventId={examPoolOpen.eventId} initialStageId={examPoolOpen.stageId} onClose={() => setExamPoolOpen(null)} onChange={changeExamReview}
+      importer={<PoolImportForm kind="exam" workspace={data} initialEventId={examPoolOpen.eventId} onApply={applyPoolImport} />}
       onCreateTask={(eventId) => {
         if (readOnly) return;
         if (data.tasks.length >= 10_000) {
