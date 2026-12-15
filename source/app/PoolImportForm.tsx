@@ -3,14 +3,14 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { reviewPoolCourseVisibility, sameReviewCourse } from "@/lib/course-review-pool";
 import { isExamReviewEvent } from "@/lib/exam-review-pool";
-import { preparePoolImport, type PoolImportTarget, type PoolImportWorkspace } from "@/lib/pool-import";
-import { MAX_POOL_IMPORT_SIZE, parsePoolImport, POOL_IMPORT_EXAMPLE, type PoolImportPlan } from "@/lib/pool-import-script";
+import { preparePoolImport, type PoolImportMode, type PoolImportTarget, type PoolImportWorkspace } from "@/lib/pool-import";
+import { MAX_POOL_IMPORT_SIZE, parsePoolImport, POOL_IMPORT_EXAMPLE, POOL_IMPORT_UPDATE_EXAMPLE, type PoolImportPlan } from "@/lib/pool-import-script";
 
 type Props = {
   kind: PoolImportTarget["kind"];
   workspace: PoolImportWorkspace;
   initialEventId?: string;
-  onApply: (plan: PoolImportPlan, target: PoolImportTarget) => void;
+  onApply: (plan: PoolImportPlan, target: PoolImportTarget, mode: PoolImportMode) => void;
 };
 
 export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Props) {
@@ -18,6 +18,7 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
   const sourceVersion = useRef(0);
   const [source, setSource] = useState("");
   const [plan, setPlan] = useState<PoolImportPlan | null>(null);
+  const [mode, setMode] = useState<PoolImportMode>("add");
   const [course, setCourse] = useState("");
   const [eventId, setEventId] = useState(initialEventId ?? "");
   const [error, setError] = useState("");
@@ -33,11 +34,11 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
     if (!plan || !(kind === "learning" ? course.trim() : eventId)) return {};
     const target: PoolImportTarget = kind === "learning" ? { kind, course } : { kind, eventId };
     try {
-      return { preview: preparePoolImport(workspace, plan, target, () => crypto.randomUUID()) };
+      return { preview: preparePoolImport(workspace, plan, target, () => crypto.randomUUID(), mode) };
     } catch (cause) {
       return { previewError: cause instanceof Error ? cause.message : "无法预览导入。" };
     }
-  }, [workspace, plan, kind, course, eventId]);
+  }, [workspace, plan, kind, course, eventId, mode]);
 
   function resetPreview() {
     setPlan(null);
@@ -100,22 +101,35 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
         resetPreview();
       }} />
     </label>
-    <details className="poolImportTemplate"><summary>导入模板</summary><pre>{POOL_IMPORT_EXAMPLE}</pre></details>
+    <label className="reviewPoolAddNote">导入方式
+      <select value={mode} onChange={(event) => { setMode(event.target.value === "update" ? "update" : "add"); setError(""); setResult(""); }}>
+        <option value="add">只添加新任务</option>
+        <option value="update">更新已有阶段</option>
+      </select>
+      {mode === "update" && <span>同名阶段按清单更新。该阶段清单之外的小任务会归档，其他阶段保留。</span>}
+    </label>
+    <details className="poolImportTemplate"><summary>导入模板</summary>
+      {mode === "update" && <span>改名时用 previousTitle 填写原名称。直接更新同名阶段时可省略。</span>}
+      <pre>{mode === "update" ? POOL_IMPORT_UPDATE_EXAMPLE : POOL_IMPORT_EXAMPLE}</pre>
+    </details>
     <div className="reviewPoolAddActions"><button type="submit" className="softButton" disabled={reading || !source.trim()}>预览导入</button></div>
     {plan && !preview && !previewError && <span className="poolImportResult" role="status">已识别 {plan.stages.length} 个阶段，请选择{kind === "learning" ? "课程" : "考试"}。</span>}
     {error || previewError ? <p role="alert">{error || previewError}</p> : null}
     {preview && plan && <section className="poolImportPreview" aria-label="导入预览">
-      <strong>新增 {preview.stages} 个阶段、{preview.steps} 个小任务</strong>
+      <strong>新增 {preview.stages} 个阶段、{preview.steps} 个小任务{preview.updated > 0 ? `，更新 ${preview.updated} 个阶段` : ""}</strong>
       <ul>{preview.rows.map((row, index) => <li key={index}>
         {row.title} <span>· {row.status}</span>
-        {row.added.length > 0 && <ul>{row.added.map((title) => <li key={title}>{title}</li>)}</ul>}
+        {(row.added.length > 0 || !!row.changes?.length) && <ul>
+          {row.added.map((title) => <li key={`added-${title}`}>新增「{title}」</li>)}
+          {row.changes?.map((change, index) => <li key={`change-${index}`}>{change}</li>)}
+        </ul>}
       </li>)}</ul>
-      <div className="reviewPoolAddActions"><button type="button" className="primaryButton" disabled={!preview.stages && !preview.steps} onClick={() => {
+      <div className="reviewPoolAddActions"><button type="button" className="primaryButton" disabled={!preview.stages && !preview.steps && !preview.updated} onClick={() => {
         try {
-          onApply(plan, kind === "learning" ? { kind, course } : { kind, eventId });
+          onApply(plan, kind === "learning" ? { kind, course } : { kind, eventId }, mode);
           setPlan(null);
           setError("");
-          setResult(`已导入 ${preview.stages} 个阶段、${preview.steps} 个小任务。`);
+          setResult(`已新增 ${preview.stages} 个阶段、${preview.steps} 个小任务${preview.updated > 0 ? `，更新 ${preview.updated} 个阶段` : ""}。`);
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : "无法导入任务。");
         }

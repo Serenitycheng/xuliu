@@ -10,7 +10,7 @@ const makeId = () => {
 };
 
 test("pool import reads JSON and static JavaScript without invoking script code", () => {
-  const expected = { course: "Linear Algebra", exam: undefined, stages: [{ title: "Chapter 1", note: "", steps: ["Read"] }] };
+  const expected = { course: "Linear Algebra", exam: undefined, stages: [{ title: "Chapter 1", steps: ["Read"] }] };
   const object = '{ "course": "Linear Algebra", "stages": [{"title":"Chapter 1","subtasks":[{"title":"Read"}]}] }';
   assert.deepEqual(parsePoolImport(object), expected);
   assert.deepEqual(parsePoolImport(`export default ${object}`), expected);
@@ -119,4 +119,56 @@ test("exam import attaches stages to the selected exam without changing other re
   const repeated = preparePoolImport(saved, plan, target, uid);
   assert.deepEqual([repeated.stages, repeated.steps], [0, 0]);
   assert.throws(() => preparePoolImport({ ...state, milestones: [{ ...exam, done: true }] }, plan, target, uid));
+});
+
+test("updating a learning stage renames in place, archives omitted steps, and keeps history", () => {
+  const course = "Linear Algebra";
+  const step = { id: "read", title: "Read", done: true, completedDate: "2026-12-14", selectedDate: "2026-12-14" };
+  const planned = { id: "plan", title: "Practice", done: false, selectedDate: "2026-12-20" };
+  const omitted = { id: "omit", title: "Old exercises", done: true, completedDate: "2026-12-12" };
+  const archived = { id: "older", title: "Optional reading", archived: true, done: false };
+  const existing = { id: "chapter-a", course, chapter: "Matrix", note: "My own note", done: false, progress: 40, sources: [],
+    steps: [step, omitted, planned, archived] };
+  const untouched = { ...existing, id: "chapter-b", chapter: "Vectors" };
+  const state = { ...createEmptyWorkspaceState(), reviewPool: { version: 1, items: [existing, untouched] } };
+  const plan = parsePoolImport(JSON.stringify({ stages: [{
+    title: "Matrix and linear maps", previousTitle: "Matrix",
+    steps: ["Practice", { title: "Read the index", previousTitle: "Read" }, "Optional reading", "New exercise"],
+  }] }));
+  const target = { kind: "learning", course };
+  const uid = makeId();
+  assert.throws(() => preparePoolImport(state, plan, target, uid));
+  const imported = preparePoolImport(state, plan, target, uid, "update");
+  assert.deepEqual([imported.stages, imported.steps, imported.updated], [0, 1, 1]);
+  assert.ok(imported.rows[0].changes.some((description) => description.includes("Old exercises")));
+  const saved = workspaceStateSchema.parse({ ...state, ...imported.patch });
+  const updated = saved.reviewPool.items[0];
+  assert.equal(updated.id, existing.id);
+  assert.equal(updated.chapter, "Matrix and linear maps");
+  assert.equal(updated.note, existing.note);
+  assert.equal(updated.progress, existing.progress);
+  assert.deepEqual(updated.steps, [
+    planned, { ...step, title: "Read the index" }, { id: archived.id, title: archived.title, done: false },
+    { id: "import-1", title: "New exercise", done: false }, { ...omitted, archived: true },
+  ]);
+  assert.deepEqual(saved.reviewPool.items[1], untouched);
+  assert.deepEqual(existing.steps, [step, omitted, planned, archived]);
+  const repeated = preparePoolImport(saved, plan, target, uid, "update");
+  assert.deepEqual([repeated.stages, repeated.steps, repeated.updated], [0, 0, 0]);
+});
+
+test("updating an exam stage distinguishes an omitted list from an explicitly empty list", () => {
+  const exam = { id: "exam", title: "Final", assessmentType: "exam", date: "", time: "", location: "", requirements: "", area: "课内", done: false };
+  const step = { id: "mock", title: "Mock", done: false, selectedDate: "2026-12-14" };
+  const stage = { id: "practice", title: "Practice", area: exam.area, source: exam.title, done: false, today: false, elapsed: 34,
+    examEventId: exam.id, requirements: "Original", examSteps: [step] };
+  const state = { ...createEmptyWorkspaceState(), milestones: [exam], tasks: [stage] };
+  const target = { kind: "exam", eventId: exam.id };
+  const noteOnly = preparePoolImport(state, parsePoolImport('{"stages":[{"title":"Practice","note":""}]}'), target, makeId(), "update");
+  assert.equal(noteOnly.updated, 1);
+  assert.deepEqual(noteOnly.patch.tasks, [{ ...stage, requirements: "" }]);
+  const clearList = preparePoolImport(state, parsePoolImport('{"stages":[{"title":"Practice","steps":[]}]}'), target, makeId(), "update");
+  const saved = workspaceStateSchema.parse({ ...state, ...clearList.patch });
+  assert.deepEqual(saved.tasks, [{ ...stage, examSteps: [{ ...step, archived: true }] }]);
+  assert.deepEqual(saved.milestones, state.milestones);
 });

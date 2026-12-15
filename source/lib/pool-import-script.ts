@@ -3,23 +3,33 @@ import { z } from "zod";
 
 export const MAX_POOL_IMPORT_SIZE = 256_000;
 const title = z.string().trim().min(1).max(500);
-const steps = z.array(z.union([title, z.object({ title })])).max(50);
+const steps = z.array(z.union([title, z.object({ title, previousTitle: title.optional() })])).max(50);
 const rawStage = z.object({
   title: title.optional(), chapter: title.optional(), note: z.string().trim().max(4000).optional(),
+  previousTitle: title.optional(),
   steps: steps.optional(), subtasks: steps.optional(),
 }).refine((stage) => stage.title || stage.chapter);
 const planSchema = z.object({
   course: title.optional(), exam: title.optional(), stages: z.array(rawStage).min(1).max(500),
 });
 
+export type PoolImportStep = string | { title: string; previousTitle: string };
 export type PoolImportPlan = {
   course?: string; exam?: string;
-  stages: { title: string; note: string; steps: string[]; legacyNumber?: number; legacyCode?: string; legacyTitle?: string }[];
+  stages: { title: string; previousTitle?: string; note?: string; steps?: PoolImportStep[]; legacyNumber?: number; legacyCode?: string; legacyTitle?: string }[];
 };
 
 export const POOL_IMPORT_EXAMPLE = JSON.stringify({
   course: "课程名称",
   stages: [{ title: "第1章", note: "可选备注", steps: ["复习知识点", "完成例题"] }],
+}, null, 2);
+
+export const POOL_IMPORT_UPDATE_EXAMPLE = JSON.stringify({
+  course: "课程名称",
+  stages: [{
+    title: "矩阵与线性变换", previousTitle: "矩阵",
+    steps: [{ title: "结合示例理解线性变换", previousTitle: "复习知识点" }, "完成例题"],
+  }],
 }, null, 2);
 
 type Node = {
@@ -197,9 +207,17 @@ export function parsePoolImport(source: string): PoolImportPlan {
   if (!parsed.success) throw new Error("未识别到可导入的阶段。请使用下方模板，填写阶段标题和小任务。");
   return {
     course: parsed.data.course, exam: parsed.data.exam,
-    stages: parsed.data.stages.map((stage) => ({
-      title: stage.title ?? stage.chapter!, note: stage.note ?? "",
-      steps: (stage.steps ?? stage.subtasks ?? []).map((step) => typeof step === "string" ? step : step.title),
-    })),
+    stages: parsed.data.stages.map((stage) => {
+      const rawSteps = stage.steps ?? stage.subtasks;
+      return {
+        title: stage.title ?? stage.chapter!,
+        ...(stage.previousTitle !== undefined && { previousTitle: stage.previousTitle }),
+        ...(stage.note !== undefined && { note: stage.note }),
+        ...(rawSteps !== undefined && { steps: rawSteps.map((step) => {
+          if (typeof step === "string") return step;
+          return step.previousTitle ? { title: step.title, previousTitle: step.previousTitle } : step.title;
+        }) }),
+      };
+    }),
   };
 }

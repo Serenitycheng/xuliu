@@ -13,7 +13,7 @@ import { assessmentTypeLabel, assessmentTypeOptions, eventCourseChoices, eventCo
 import { isFormSaveEnter as isDialogSaveEnter, submitFormOnEnter } from "./form-keyboard";
 import { CourseReviewPoolDialog, DeferStudyDialog, ReviewPoolEntry, ReviewPoolToday } from "./CourseReviewPool";
 import { PoolImportForm } from "./PoolImportForm";
-import { preparePoolImport, type PoolImportTarget } from "@/lib/pool-import";
+import { preparePoolImport, type PoolImportMode, type PoolImportTarget } from "@/lib/pool-import";
 import type { PoolImportPlan } from "@/lib/pool-import-script";
 import { deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, setPoolEntryArchived, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
 import FocusTimer, { usePomodoroTimer } from "./FocusTimer";
@@ -787,10 +787,10 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const daily = data.daily[today] ?? { note: "", gain: "", problem: "", feeling: "", tomorrow: "" };
   const displayedData = withoutReviewPoolSources(data);
   const taskListData = withoutUnselectedExamReviewTasks(displayedData, reviewDate);
-  const applyPoolImport = (plan: PoolImportPlan, target: PoolImportTarget) => {
+  const applyPoolImport = (plan: PoolImportPlan, target: PoolImportTarget, mode: PoolImportMode) => {
     if (readOnly) throw new Error("当前空间仅供查看。");
-    const { patch, stages, steps } = preparePoolImport(data, plan, target, () => crypto.randomUUID());
-    if (!stages && !steps) throw new Error("没有新的阶段或小任务可导入。");
+    const { patch, stages, steps, updated } = preparePoolImport(data, plan, target, () => crypto.randomUUID(), mode);
+    if (!stages && !steps && !updated) throw new Error("没有需要导入的改动。");
     if (new TextEncoder().encode(JSON.stringify({ data: { ...data, ...patch }, baseRevision: cloudRevisionRef.current })).length > 2_000_000) {
       throw new Error("导入后将超过云端保存上限，请减少本次导入的内容。");
     }
