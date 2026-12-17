@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePoolImport } from "../lib/pool-import-script.ts";
-import { preparePoolImport } from "../lib/pool-import.ts";
+import { exportPoolImportPlan, preparePoolImport } from "../lib/pool-import.ts";
 import { createEmptyWorkspaceState, workspaceStateSchema } from "../lib/workspace-state-schema.ts";
 
 const makeId = () => {
@@ -171,4 +171,157 @@ test("updating an exam stage distinguishes an omitted list from an explicitly em
   const saved = workspaceStateSchema.parse({ ...state, ...clearList.patch });
   assert.deepEqual(saved.tasks, [{ ...stage, examSteps: [{ ...step, archived: true }] }]);
   assert.deepEqual(saved.milestones, state.milestones);
+});
+
+test("full learning sync preserves records, removes pristine omissions and follows the complete plan", () => {
+  const course = "线性代数";
+  const target = { kind: "learning", course };
+  const stage = (id, chapter, extra = {}) => ({ id, course, chapter, note: "", done: false, progress: 0, sources: [], ...extra });
+  const doneStep = { id: "finished", title: "看视频", done: true, completedDate: "2026-12-14" };
+  const scheduled = { id: "scheduled", title: "例题", done: false, selectedDate: "2026-12-20" };
+  const archivedStep = { id: "archived", title: "旧小任务", done: false, archived: true };
+  const current = stage("a", "第1章｜矩阵", {
+    progress: 40, note: "个人备注", steps: [
+      doneStep, scheduled, { id: "unused", title: "已取消的练习", done: false }, archivedStep,
+    ],
+  });
+  const second = stage("b", "第2章｜向量");
+  const recorded = stage("c", "第3章｜旧阶段", { progress: 20 });
+  const completed = stage("d", "已完成的旧阶段", { done: true, progress: 100, completedDate: "2026-12-14" });
+  const unused = stage("e", "未开始的旧阶段", { steps: [{ id: "blank", title: "读", done: false }] });
+  const priorArchive = stage("f", "历史归档", { archived: true });
+  const other = stage("g", "Other", { course: "经济学基础" });
+  const state = { ...createEmptyWorkspaceState(), reviewPool: { version: 1, items: [current, second, recorded, completed, unused, priorArchive, other] } };
+  const plan = parsePoolImport(JSON.stringify({ course, stages: [
+    { id: "b", title: "第2章｜向量" },
+    { id: "a", title: "矩阵与线性变换", steps: [{ id: doneStep.id, title: "复习 3B1B 视频" }, { id: "new-step", title: "读新笔记" }] },
+    { id: "new-stage", title: "特征分析", steps: ["练习"] },
+  ] }));
+  const result = preparePoolImport(state, plan, target, makeId(), "sync");
+  assert.equal(result.hasChanges, true);
+  assert.deepEqual([result.stages, result.steps, result.archivedStages, result.deletedStages, result.archivedSteps, result.deletedSteps, result.reordered], [1, 2, 2, 1, 1, 2, true]);
+  const saved = workspaceStateSchema.parse({ ...state, ...result.patch });
+  assert.deepEqual(saved.reviewPool.items.map((item) => item.id), ["b", "a", "new-stage", "c", "d", "f", "g"]);
+  const updated = saved.reviewPool.items[1];
+  assert.equal(updated.chapter, "矩阵与线性变换");
+  assert.equal(updated.progress, 40);
+  assert.equal(updated.note, current.note);
+  assert.deepEqual(updated.steps, [
+    { ...doneStep, title: "复习 3B1B 视频" }, { id: "new-step", title: "读新笔记", done: false },
+    { ...scheduled, archived: true }, archivedStep,
+  ]);
+  assert.deepEqual(saved.reviewPool.items[3], { ...recorded, archived: true });
+  assert.deepEqual(saved.reviewPool.items[4], { ...completed, archived: true });
+  assert.deepEqual(saved.reviewPool.items[5], priorArchive);
+  assert.deepEqual(saved.reviewPool.items[6], other);
+  assert.equal(preparePoolImport(saved, plan, target, makeId(), "sync").hasChanges, false);
+  assert.equal(state.reviewPool.items.length, 7);
+  assert.deepEqual(current.steps[0], doneStep);
+});
+
+test("full sync updates completed stages, restores explicit archives and handles empty or omitted steps", () => {
+  const course = "Linear Algebra";
+  const target = { kind: "learning", course };
+  const step = { id: "done-step", title: "Done", done: true, completedDate: "2026-12-14" };
+  const completed = { id: "complete", course, chapter: "Complete", note: "", done: true, progress: 100, completedDate: "2026-12-14", sources: [], steps: [step] };
+  const restored = { id: "archived", course, chapter: "Archived", note: "", done: false, progress: 10, archived: true, sources: [] };
+  const empty = { ...restored, id: "empty", chapter: "Empty", archived: undefined, steps: [{ id: "unfinished", title: "Old", done: false }] };
+  const state = { ...createEmptyWorkspaceState(), reviewPool: { version: 1, items: [completed, restored, empty] } };
+  const plan = parsePoolImport(JSON.stringify({ course, stages: [
+    { id: completed.id, title: completed.chapter, steps: [{ id: step.id, title: step.title }, "New"] },
+    { id: restored.id, title: "Restored" },
+    { id: empty.id, title: empty.chapter, steps: [] },
+  ] }));
+  const result = preparePoolImport(state, plan, target, makeId(), "sync");
+  const saved = workspaceStateSchema.parse({ ...state, ...result.patch });
+  assert.equal(saved.reviewPool.items[0].done, true);
+  assert.equal(saved.reviewPool.items[0].completedDate, completed.completedDate);
+  assert.deepEqual(saved.reviewPool.items[0].steps[0], step);
+  assert.equal(saved.reviewPool.items[0].steps[1].done, false);
+  assert.equal(saved.reviewPool.items[1].archived, undefined);
+  assert.equal(saved.reviewPool.items[1].progress, 10);
+  assert.equal(saved.reviewPool.items[2].steps, undefined);
+  assert.equal(result.deletedSteps, 1);
+  assert.equal(preparePoolImport(saved, plan, target, makeId(), "sync").hasChanges, false);
+});
+
+test("full exam sync deletes only pristine stages and keeps other exams and linked records", () => {
+  const exam = { id: "exam", title: "Final", assessmentType: "exam", date: "", time: "", location: "", requirements: "", area: "课内", done: false };
+  const otherExam = { ...exam, id: "other-exam", title: "Other" };
+  const stage = (id, title, extra = {}) => ({
+    id, title, area: exam.area, source: exam.title, mode: "single", done: false, today: false, elapsed: 0,
+    examEventId: exam.id, showOnCalendar: false, ...extra,
+  });
+  const keep = stage("keep", "Keep", { elapsed: 5, examSteps: [{ id: "step", title: "Mock", done: true }] });
+  const unused = stage("unused", "Unused", { progress: 0, status: "未开始", parentCandidate: false, progressLogs: [], requirements: "" });
+  const notes = stage("notes", "Notes", { requirements: "个人备注" });
+  const timed = stage("timed", "Timed");
+  const parent = stage("parent", "Parent");
+  const child = { ...stage("child", "Child", { parentId: parent.id }), examEventId: otherExam.id };
+  const other = stage("other", "Other", { examEventId: otherExam.id });
+  const state = {
+    ...createEmptyWorkspaceState(), tasks: [keep, unused, notes, timed, parent, child, other], milestones: [exam, otherExam],
+    timeEntries: [{ id: "time", taskId: timed.id, minutes: 3, mode: "manual", date: "2026-12-14" }],
+  };
+  const target = { kind: "exam", eventId: exam.id };
+  const plan = parsePoolImport(JSON.stringify({ exam: exam.title, stages: [{ id: keep.id, title: "Renamed", steps: [{ id: "step", title: "Mock revised" }] }] }));
+  const result = preparePoolImport(state, plan, target, makeId(), "sync");
+  const saved = workspaceStateSchema.parse({ ...state, ...result.patch });
+  assert.deepEqual([result.archivedStages, result.deletedStages], [3, 1]);
+  assert.deepEqual(saved.tasks.map((task) => task.id), ["keep", "notes", "timed", "parent", "child", "other"]);
+  assert.deepEqual(saved.tasks[0].examSteps, [{ id: "step", title: "Mock revised", done: true }]);
+  assert.equal(saved.tasks[0].elapsed, 5);
+  assert.ok(saved.tasks.slice(1, 4).every((task) => task.examArchived));
+  assert.deepEqual(saved.tasks[4], child);
+  assert.deepEqual(saved.tasks[5], other);
+  assert.deepEqual(saved.timeEntries, state.timeEntries);
+  assert.deepEqual(saved.milestones, state.milestones);
+});
+
+test("exported plan with stable IDs is idempotent and a stage order-only sync is actionable", () => {
+  const course = "线性代数";
+  const target = { kind: "learning", course };
+  const item = (id, chapter) => ({ id, chapter, course, note: "", progress: 0, done: false, sources: [] });
+  const state = { ...createEmptyWorkspaceState(), reviewPool: { version: 1, items: [
+    item("a", "01｜对象"), item("b", "02｜空间"),
+  ] } };
+  const plan = parsePoolImport(JSON.stringify(exportPoolImportPlan(state, target)));
+  assert.equal(preparePoolImport(state, plan, target, makeId(), "sync").hasChanges, false);
+  plan.stages.reverse();
+  const result = preparePoolImport(state, plan, target, makeId(), "sync");
+  assert.equal(result.hasChanges, true);
+  assert.equal(result.reordered, true);
+  assert.deepEqual(result.patch.reviewPool.items.map((entry) => entry.id), ["b", "a"]);
+  assert.throws(() => preparePoolImport(state, { ...plan, course: "经济学基础" }, target, makeId(), "sync"));
+  assert.throws(() => preparePoolImport(state, { stages: [{ id: "a", title: "02｜空间" }] }, target, makeId(), "sync"));
+  assert.throws(() => preparePoolImport(state, { stages: [{ id: "a", title: "X" }, { id: "a", title: "Y" }] }, target, makeId(), "sync"));
+});
+
+test("full sync can replace 50 pristine steps without an intermediate capacity failure", () => {
+  const course = "Linear Algebra";
+  const state = { ...createEmptyWorkspaceState(), reviewPool: { version: 1, items: [{
+    id: "a", course, chapter: "Matrix", note: "", done: false, progress: 0, sources: [],
+    steps: Array.from({ length: 50 }, (_, index) => ({ id: `old-${index}`, title: `Old ${index}`, done: false })),
+  }] } };
+  const result = preparePoolImport(state, { stages: [{ title: "Matrix", steps: Array.from({ length: 50 }, (_, index) => `New ${index}`) }] }, { kind: "learning", course }, makeId(), "sync");
+  assert.equal(result.deletedSteps, 50);
+  assert.equal(result.steps, 50);
+  assert.equal(workspaceStateSchema.parse({ ...state, ...result.patch }).reviewPool.items[0].steps.length, 50);
+});
+
+test("a visible exam stage with the same name as retained history imports by its current title or exported ID", () => {
+  const exam = { id: "exam", title: "Final", assessmentType: "exam", date: "", time: "", location: "", requirements: "", area: "课内", done: false };
+  const base = { title: "Practice", source: exam.title, area: exam.area, done: false, today: false, elapsed: 0, examEventId: exam.id };
+  const old = { ...base, id: "history", done: true, examArchived: true };
+  const current = { ...base, id: "current" };
+  const state = { ...createEmptyWorkspaceState(), milestones: [exam], tasks: [old, current] };
+  const target = { kind: "exam", eventId: exam.id };
+  for (const id of [undefined, current.id]) {
+    const result = preparePoolImport(state, { stages: [{ id, title: current.title, steps: ["Practice questions"] }] }, target, makeId(), "sync");
+    assert.equal(result.stages, 0);
+    const saved = workspaceStateSchema.parse({ ...state, ...result.patch });
+    assert.equal(saved.tasks[0].id, current.id);
+    assert.equal(saved.tasks[0].examSteps[0].title, "Practice questions");
+    assert.deepEqual(saved.tasks[1], old);
+  }
 });

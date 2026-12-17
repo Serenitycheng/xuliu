@@ -92,7 +92,6 @@
 .websiteCollection { display: grid; gap: 22px; max-width: 1060px; }
 .websiteCollection .collectionForm { margin-bottom: 0; }
 .collectionSummary { display: flex; align-items: flex-start; gap: 20px; padding: 27px; background: linear-gradient(125deg, color-mix(in srgb, var(--accent) 7%, var(--appearance-surface, white)), var(--appearance-surface, white)); }
-.collectionSummaryMark { display: grid; place-items: center; flex-shrink: 0; height: 55px; width: 55px; border-radius: 17px; background: color-mix(in srgb, var(--accent) 14%, var(--appearance-surface, white)); color: var(--appearance-link, var(--accent)); font-size: 23px; }
 .collectionSummaryText { flex: 1; min-width: 0; }
 .collectionSummaryText p { margin: 9px 0 16px; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; }
 .collectionCount { color: var(--appearance-link, var(--accent)); font-size: 12px; font-weight: 700; }
@@ -1332,7 +1331,6 @@ a { color: inherit; }
 .financeImportPreview > div span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .financeImportPreview > div b { flex: none; }
 .financeModalHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.financeModalHead span { color: var(--appearance-link, var(--accent)); font-size: 10px; font-weight: 800; letter-spacing: .14em; }
 .financeModalHead h2 { margin: 5px 0 0; font-size: 23px; letter-spacing: -.035em; }
 .financeModalHead > button { width: 34px; height: 34px; border: 0; border-radius: 10px; color: var(--muted); background: var(--appearance-soft, #f1f3f0); font-size: 20px; }
 .entryTypeSwitch { margin: 22px 0 17px; display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 12px; background: var(--appearance-soft, #f0f2ef); }

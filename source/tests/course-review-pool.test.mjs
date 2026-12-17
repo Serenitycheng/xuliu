@@ -1,5 +1,5 @@
 import { initializeCourseReviewPool } from "./fixtures/legacy-course-review.ts";
-import { initializeCourseReviewPool as initializeKnowledgePool, groupReviewPoolItems, movePoolEntry, setPoolEntryArchived } from "../lib/course-review-pool.ts";
+import { addReviewPoolStage, initializeCourseReviewPool as initializeKnowledgePool, groupReviewPoolItems, movePoolEntry, setPoolEntryArchived } from "../lib/course-review-pool.ts";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseReviewPoolItem, createReviewPoolItem, createReviewPoolStep, deferStudyToReviewPool, deleteReviewPoolItem, editedStudyToReviewPool, editReviewPoolItem, editReviewPoolStep, restoreReviewPoolItem, reviewPoolItemVisibleOnDate, reviewPoolStepVisibleOnDate, reviewPoolStepTodayCounts, reviewPoolTodayCounts, reviewPoolReadProjection, sameReviewCourse, updateReviewPoolItem, withoutReviewPoolSources } from '../lib/course-review-pool.ts';
@@ -193,6 +193,20 @@ test('completed-today also works for a new chapter through later-study, without 
   const deferred = deferStudyToReviewPool(original, 'auto-linear', { ...draft, completedToday: false }, 'later');
   assert.equal(itemById(deferred, 'later').done, false);
   assert.equal(itemById(deferred, 'later').selectedDate, undefined);
+});
+
+test("a later-study transfer can explicitly rejoin a removed unfinished stage without losing history", () => {
+  const id = "review:linear-algebra:2";
+  const original = updateReviewPoolItem(studyState(), id, { progress: 35, note: "原复习记录" }, today);
+  const removed = { ...original, reviewPool: { ...original.reviewPool, items: setPoolEntryArchived(original.reviewPool.items, id, true) } };
+  const next = deferStudyToReviewPool(removed, "auto-linear", { chapter: "第二章", note: "补充内容" }, "unneeded-id");
+  const restored = itemById(next, id);
+  assert.equal(restored.archived, undefined);
+  assert.equal(restored.progress, 35);
+  assert.equal(restored.note, "原复习记录\n\n补充内容");
+  assert.deepEqual(restored.sources, [{ kind: "milestone", id: "auto-linear" }]);
+  assert.equal(itemById(removed, id).archived, true);
+  assert.deepEqual(workspaceStateSchema.parse(JSON.parse(JSON.stringify(next))), next);
 });
 
 test('invalid completion dates and already-completed targets do not save drafts or partial pool changes', () => {
@@ -706,4 +720,18 @@ test('new knowledge pools start empty and archive or reorder without losing prog
   assert.equal(restored.progress, 60);
   assert.equal(restored.note, '保留笔记');
   assert.deepEqual(restored.steps, [step]);
+});
+test("adding a previously removed learning stage preserves its identity, note and progress", () => {
+  const previous = {
+    id: "retained", course: "线性代数", chapter: "第1章", archived: true, note: "原笔记",
+    progress: 30, done: false, sources: [], steps: [{ id: "read", title: "看视频", done: true }],
+  };
+  const newStage = addReviewPoolStage([previous], { course: "线代", chapter: "第一章", note: "补充笔记" }, "new-id");
+  assert.equal(newStage.id, previous.id);
+  assert.equal(newStage.archived, undefined);
+  assert.equal(newStage.progress, previous.progress);
+  assert.equal(newStage.note, "原笔记\n\n补充笔记");
+  assert.deepEqual(newStage.steps, previous.steps);
+  assert.equal(previous.archived, true);
+  assert.throws(() => addReviewPoolStage([newStage], { course: "线代", chapter: "第一章", note: "" }, "new-id"), /已有/);
 });

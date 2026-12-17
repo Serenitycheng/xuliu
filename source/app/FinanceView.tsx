@@ -329,7 +329,7 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
 
   return <div className="page financePage">
     <div className="pageHead financeHead">
-      <div><div className="eyebrow">个人记账</div><h1>记账</h1></div>
+      <div><h1>记账</h1></div>
       <div className="financeHeadActions">
         <label className="monthPicker"><span>查看月份</span><input type="month" value={selectedMonth} onChange={(event) => { setSelectedMonth(event.target.value || monthKey()); setSelectedDay(null); }} /></label>
         {!readOnly && <><input ref={wechatFileInput} className="financeFileInput" type="file" accept=".xlsx,.csv" aria-label="选择微信账单文件" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void chooseWeChatBill(file); }} /><button className="softButton" disabled={importBusy} onClick={() => wechatFileInput.current?.click()}>{importBusy ? "正在读取账单…" : "导入微信账单"}</button></>}
@@ -408,13 +408,13 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
     </section>
 
     {pendingRecategorize && <div className="financeModalScrim"><section className="financeModal compact" role="alertdialog" aria-modal="true" aria-labelledby="finance-recategorize-title">
-      <div className="financeModalHead"><div><span>WECHAT BILL</span><h2 id="finance-recategorize-title">更新本月账单识别？</h2></div></div>
+      <div className="financeModalHead"><div><h2 id="finance-recategorize-title">更新本月账单识别？</h2></div></div>
       <p className="deleteDescription">按已修改账单和新的识别规则更新 {pendingRecategorize.count} 笔微信记录的用途或分类。金额、日期和原备注保持不变。</p>
       <div className="financeModalActions"><button className="softButton" onClick={() => setPendingRecategorize(null)}>取消</button><button className="primaryButton" onClick={confirmRecategorize}>确认更新</button></div>
     </section></div>}
 
     {pendingImport && <div className="financeModalScrim" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setPendingImport(null); }}><section className="financeModal financeImportModal" role="dialog" aria-modal="true" aria-labelledby="finance-import-title">
-      <div className="financeModalHead"><div><span>WECHAT BILL</span><h2 id="finance-import-title">确认导入微信账单</h2></div><button aria-label="关闭" onClick={() => setPendingImport(null)}>×</button></div>
+      <div className="financeModalHead"><div><h2 id="finance-import-title">确认导入微信账单</h2></div><button aria-label="关闭" onClick={() => setPendingImport(null)}>×</button></div>
       <p className="financeImportIntro">{pendingImport.fileName}</p>
       <div className="financeImportStats"><div><strong>{pendingImport.added}</strong><span>待新增</span></div><div><strong>{pendingImport.duplicates + pendingImport.result.skippedDuplicate}</strong><span>重复跳过</span></div><div><strong>{pendingImport.result.skippedNeutral}</strong><span>非收支</span></div><div><strong>{pendingImport.result.skippedUnsuccessful + pendingImport.result.skippedInvalid}</strong><span>失败或无效</span></div></div>
 
@@ -426,7 +426,7 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
     </section></div>}
 
     {editor && <div className="financeModalScrim" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setEditor(null); }}><section className="financeModal" role="dialog" aria-modal="true" aria-labelledby="finance-editor-title" onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement && event.target.type === "text") { event.preventDefault(); saveEntry(); } }}>
-      <div className="financeModalHead"><div><span>{editor.entry.type === "income" ? "INCOME" : editor.entry.type === "topup" ? "STORED VALUE" : "EXPENSE"}</span><h2 id="finance-editor-title">{editor.mode === "edit" ? "编辑记录" : editor.entry.type === "income" ? "记录一笔收入" : editor.entry.type === "topup" ? "记录储值充值" : "记录一笔支出"}</h2></div><button aria-label="关闭" onClick={() => setEditor(null)}>×</button></div>
+      <div className="financeModalHead"><div><h2 id="finance-editor-title">{editor.mode === "edit" ? "编辑记录" : editor.entry.type === "income" ? "记录一笔收入" : editor.entry.type === "topup" ? "记录储值充值" : "记录一笔支出"}</h2></div><button aria-label="关闭" onClick={() => setEditor(null)}>×</button></div>
       <div className="entryTypeSwitch">{([{ type: "expense", label: "支出" }, { type: "income", label: "收入" }, { type: "topup", label: "储值" }] as const).map(({ type, label }) => <button key={type} type="button" className={editor.entry.type === type ? `active ${type}` : ""} aria-pressed={editor.entry.type === type} onClick={() => changeEntryType(type)}>{label}</button>)}</div>
       <div className={editor.entry.type === "topup" ? "storedValueAmountFields" : undefined}><label className="amountField"><span>{editor.entry.type === "topup" ? "实付金额" : "金额"}</span><div><b>¥</b><input autoFocus inputMode="decimal" aria-label={editor.entry.type === "topup" ? "实付金额" : "金额"} value={amountInput} placeholder="0.00" onChange={(event) => setAmountInput(event.target.value)} /></div></label>{editor.entry.type === "topup" && <label className="amountField"><span>赠送金额</span><div><b>¥</b><input inputMode="decimal" aria-label="赠送金额" value={bonusInput} placeholder="0.00" onChange={(event) => setBonusInput(event.target.value)} /></div></label>}</div>
       {editor.entry.type === "topup" && <p className="storedValueCredit">到账余额 <strong>{formatCny(parseStoredValueTopup(amountInput, bonusInput)?.amountCents ?? 0)}</strong></p>}
@@ -445,6 +445,6 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
 
     {accountEditor && <StoredValueEditor key={accountEditor.id} account={accountEditor} existingNames={accounts.filter((account) => account.id !== accountEditor.id).map((account) => account.name)} onSave={saveAccount} onClose={() => setAccountEditor(null)} />}
 
-    {pendingDelete && <div className="financeModalScrim"><section className="financeModal compact" role="alertdialog" aria-modal="true" aria-labelledby="finance-delete-title"><div className="financeModalHead"><div><span>REMOVE</span><h2 id="finance-delete-title">删除这笔记录？</h2></div></div><p className="deleteDescription">{pendingDelete.date} {pendingDelete.time} · {pendingDelete.category} · {formatCny(pendingDelete.amountCents)}。删除后会立即影响统计与预算进度。</p><div className="financeModalActions"><button className="softButton" onClick={() => setPendingDelete(null)}>取消</button><button className="dangerButton" onClick={confirmDelete}>确认删除</button></div></section></div>}
+    {pendingDelete && <div className="financeModalScrim"><section className="financeModal compact" role="alertdialog" aria-modal="true" aria-labelledby="finance-delete-title"><div className="financeModalHead"><div><h2 id="finance-delete-title">删除这笔记录？</h2></div></div><p className="deleteDescription">{pendingDelete.date} {pendingDelete.time} · {pendingDelete.category} · {formatCny(pendingDelete.amountCents)}。删除后会立即影响统计与预算进度。</p><div className="financeModalActions"><button className="softButton" onClick={() => setPendingDelete(null)}>取消</button><button className="dangerButton" onClick={confirmDelete}>确认删除</button></div></section></div>}
   </div>;
 }

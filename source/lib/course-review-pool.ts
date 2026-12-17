@@ -86,6 +86,18 @@ export function createReviewPoolItem(items: ReviewPoolItem[], draft: ReviewPoolD
   return { id, course: courseName, chapter, note, progress: 0, done: false, sources: [] };
 }
 
+/** Adding a previously removed stage makes its retained records available again. */
+export function addReviewPoolStage(items: ReviewPoolItem[], draft: ReviewPoolDraft, id: string): ReviewPoolItem {
+  const previous = items.find((item) => item.archived && sameReviewCourse(item.course, draft.course)
+    && reviewChapterKey(item.chapter) === reviewChapterKey(draft.chapter));
+  if (!previous) return createReviewPoolItem(items, draft, id);
+  const note = draft.note.trim();
+  const combinedNote = note && !previous.note.split("\n\n").includes(note) ? [previous.note, note].filter(Boolean).join("\n\n") : previous.note;
+  const validated = createReviewPoolItem(items.filter((item) => item.id !== previous.id), { ...draft, note: combinedNote }, previous.id);
+  const { archived: _archived, ...retained } = previous;
+  return { ...retained, course: validated.course, chapter: validated.chapter, note: validated.note };
+}
+
 type SourceRecord = TaskScheduleLike & {
   id: string;
   title: string;
@@ -174,14 +186,14 @@ export function deferStudyToReviewPool<T extends PoolState>(state: T, sourceId: 
   if (draft.completedToday && (!currentDate || !isValidLocalDate(currentDate))) throw new Error("请选择有效的完成日期");
   const chapter = normalizeReviewChapter(draft.chapter);
   const existing = pool.items.find((item) => sameReviewCourse(item.course, course.title) && reviewChapterKey(item.chapter) === reviewChapterKey(chapter));
-  if (existing?.archived) throw new Error("该学习阶段已归档，请先恢复");
-  if (existing?.done) throw new Error("这个项目已完成，请先标记未完成");
+  if (existing?.done) throw new Error(existing.archived ? "该学习阶段已有完成记录，请重新添加后标记未完成，或选择其他阶段" : "这个项目已完成，请先标记未完成");
   if (existing && existing.sources.length >= 2_000) throw new Error("此项目的关联记录已达上限");
   const note = draft.note.trim();
   const combinedNote = existing && note && !existing.note.split("\n\n").includes(note) ? [existing.note, note].filter(Boolean).join("\n\n") : existing?.note ?? note;
   const courseName = existing?.course ?? pool.items.find((item) => sameReviewCourse(item.course, course.title))?.course ?? course.title;
   const created = createReviewPoolItem(existing ? pool.items.filter((item) => item.id !== existing.id) : pool.items, { course: courseName, chapter, note: combinedNote }, existing?.id ?? id);
-  const item: ReviewPoolItem = { ...(existing ?? created), note: combinedNote, sources: [...(existing?.sources ?? []), { kind: "milestone", id: sourceId }] };
+  const { archived: _archived, ...retained } = existing ?? created;
+  const item: ReviewPoolItem = { ...retained, note: combinedNote, sources: [...(existing?.sources ?? []), { kind: "milestone", id: sourceId }] };
   delete item.selectedDate;
   const next = { ...state, reviewPool: { ...pool, items: existing ? pool.items.map((current) => current.id === existing.id ? item : current) : [...pool.items, item] } };
   return draft.completedToday ? updateReviewPoolItem(next, item.id, { done: true, selectedDate: currentDate! }, currentDate!) : next;

@@ -85,7 +85,7 @@ export default function WebsiteCollection({ collection, readOnly, onChange }: {
 
   return <div className="websiteCollection">
     {editingInfo && !readOnly ? <CollectionForm initial={collection} onCancel={() => setEditingInfo(false)} onSave={(value) => { change((current) => ({ ...current, ...value })); setEditingInfo(false); }} /> : <section className="panel collectionSummary">
-      <div className="collectionSummaryMark" aria-hidden="true">集</div><div className="collectionSummaryText"><span className="eyebrow">主题说明</span>{collection.description && <p>{collection.description}</p>}<span className="collectionCount">{websites.length} 个网站</span></div>
+      <div className="collectionSummaryText">{collection.description && <p>{collection.description}</p>}<span className="collectionCount">{websites.length} 个网站</span></div>
       {!readOnly && <button className="softButton" onClick={() => setEditingInfo(true)}>编辑合集</button>}
     </section>}
     <section className="panel collectionDirectory">

@@ -3,8 +3,8 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { reviewPoolCourseVisibility, sameReviewCourse } from "@/lib/course-review-pool";
 import { isExamReviewEvent } from "@/lib/exam-review-pool";
-import { preparePoolImport, type PoolImportMode, type PoolImportTarget, type PoolImportWorkspace } from "@/lib/pool-import";
-import { MAX_POOL_IMPORT_SIZE, parsePoolImport, POOL_IMPORT_EXAMPLE, POOL_IMPORT_UPDATE_EXAMPLE, type PoolImportPlan } from "@/lib/pool-import-script";
+import { exportPoolImportPlan, preparePoolImport, type PoolImportMode, type PoolImportTarget, type PoolImportWorkspace } from "@/lib/pool-import";
+import { MAX_POOL_IMPORT_SIZE, parsePoolImport, POOL_IMPORT_EXAMPLE, POOL_IMPORT_UPDATE_EXAMPLE, POOL_IMPORT_SYNC_EXAMPLE, type PoolImportPlan } from "@/lib/pool-import-script";
 
 type Props = {
   kind: PoolImportTarget["kind"];
@@ -30,6 +30,8 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
     ...(workspace.reviewPool?.items.map((item) => item.course) ?? []),
   ])].filter(courseVisible);
   const exams = workspace.milestones.filter((event) => !event.done && isExamReviewEvent(event));
+  const target: PoolImportTarget = kind === "learning" ? { kind, course } : { kind, eventId };
+  const canExport = kind === "learning" ? Boolean(course.trim()) : exams.some((exam) => exam.id === eventId);
   const { preview, previewError } = useMemo(() => {
     if (!plan || !(kind === "learning" ? course.trim() : eventId)) return {};
     const target: PoolImportTarget = kind === "learning" ? { kind, course } : { kind, eventId };
@@ -44,6 +46,26 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
     setPlan(null);
     setError("");
     setResult("");
+  }
+
+  function downloadPlan() {
+    const current = exportPoolImportPlan(workspace, target);
+    const url = URL.createObjectURL(new Blob([JSON.stringify(current, null, 2)], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "xuliu-pool-plan.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
+
+  function summary(value: NonNullable<typeof preview>) {
+    const parts = [`新增 ${value.stages} 个阶段、${value.steps} 个小任务`];
+    if (value.updated) parts.push(`更新 ${value.updated} 个阶段`);
+    if (value.archivedStages) parts.push(`移出 ${value.archivedStages} 个阶段（保留记录）`);
+    if (value.archivedSteps) parts.push(`归档 ${value.archivedSteps} 个小任务`);
+    if (value.deletedStages || value.deletedSteps) parts.push(`删除 ${value.deletedStages} 个阶段、${value.deletedSteps} 个小任务`);
+    if (value.reordered) parts.push("调整阶段顺序");
+    return parts.join("；");
   }
 
   return <form className="reviewPoolAddForm poolImportForm" onSubmit={(event) => {
@@ -102,21 +124,25 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
       }} />
     </label>
     <label className="reviewPoolAddNote">导入方式
-      <select value={mode} onChange={(event) => { setMode(event.target.value === "update" ? "update" : "add"); setError(""); setResult(""); }}>
+      <select value={mode} onChange={(event) => { setMode(event.target.value === "sync" ? "sync" : event.target.value === "update" ? "update" : "add"); setError(""); setResult(""); }}>
         <option value="add">只添加新任务</option>
         <option value="update">更新已有阶段</option>
+        <option value="sync">同步完整计划</option>
       </select>
-      {mode === "update" && <span>同名阶段按清单更新。该阶段清单之外的小任务会归档，其他阶段保留。</span>}
+      {mode === "update" && <span>更新列出的阶段，未列出的小任务归档。</span>}
+      {mode === "sync" && <span>同步所选{kind === "learning" ? "课程" : "考试"}的完整清单及顺序。移出旧阶段时保留历史记录，无记录的未完成项删除。省略 steps 则保留原小任务。</span>}
     </label>
     <details className="poolImportTemplate"><summary>导入模板</summary>
-      {mode === "update" && <span>改名时用 previousTitle 填写原名称。直接更新同名阶段时可省略。</span>}
-      <pre>{mode === "update" ? POOL_IMPORT_UPDATE_EXAMPLE : POOL_IMPORT_EXAMPLE}</pre>
+      {mode !== "add" && <span>改名时保留原 id，或用 previousTitle 指定原名称。</span>}
+      {kind === "exam" && <span>可用 exam 指定考试名称。</span>}
+      <pre>{mode === "sync" ? POOL_IMPORT_SYNC_EXAMPLE : mode === "update" ? POOL_IMPORT_UPDATE_EXAMPLE : POOL_IMPORT_EXAMPLE}</pre>
     </details>
-    <div className="reviewPoolAddActions"><button type="submit" className="softButton" disabled={reading || !source.trim()}>预览导入</button></div>
+    <div className="reviewPoolAddActions">{canExport && <button type="button" className="textButton" onClick={downloadPlan}>导出当前计划</button>}<button type="submit" className="softButton" disabled={reading || !source.trim()}>预览导入</button></div>
     {plan && !preview && !previewError && <span className="poolImportResult" role="status">已识别 {plan.stages.length} 个阶段，请选择{kind === "learning" ? "课程" : "考试"}。</span>}
     {error || previewError ? <p role="alert">{error || previewError}</p> : null}
     {preview && plan && <section className="poolImportPreview" aria-label="导入预览">
-      <strong>新增 {preview.stages} 个阶段、{preview.steps} 个小任务{preview.updated > 0 ? `，更新 ${preview.updated} 个阶段` : ""}</strong>
+      <strong>{preview.hasChanges ? summary(preview) : "没有可导入的改动，请核对各阶段状态"}</strong>
+      {mode === "sync" && <p>同步目标：{kind === "learning" ? course : exams.find((exam) => exam.id === eventId)?.title}</p>}
       <ul>{preview.rows.map((row, index) => <li key={index}>
         {row.title} <span>· {row.status}</span>
         {(row.added.length > 0 || !!row.changes?.length) && <ul>
@@ -124,16 +150,16 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
           {row.changes?.map((change, index) => <li key={`change-${index}`}>{change}</li>)}
         </ul>}
       </li>)}</ul>
-      <div className="reviewPoolAddActions"><button type="button" className="primaryButton" disabled={!preview.stages && !preview.steps && !preview.updated} onClick={() => {
+      <div className="reviewPoolAddActions"><button type="button" className="primaryButton" disabled={!preview.hasChanges} onClick={() => {
         try {
           onApply(plan, kind === "learning" ? { kind, course } : { kind, eventId }, mode);
           setPlan(null);
           setError("");
-          setResult(`已新增 ${preview.stages} 个阶段、${preview.steps} 个小任务${preview.updated > 0 ? `，更新 ${preview.updated} 个阶段` : ""}。`);
+          setResult(`${summary(preview)}。已应用到当前工作区，请留意同步状态。`);
         } catch (cause) {
           setError(cause instanceof Error ? cause.message : "无法导入任务。");
         }
-      }}>确认导入</button></div>
+      }}>{mode === "sync" ? "确认同步" : "确认导入"}</button></div>
     </section>}
     {result && <span className="poolImportResult" role="status">{result}</span>}
   </form>;

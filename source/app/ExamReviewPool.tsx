@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { reviewPoolStepTodayCounts, type ReviewPoolStep } from "@/lib/course-review-pool";
 import { examReviewSummary, examReviewTaskSelectedOnDate, hasExamReviewSteps, isExamReviewCandidate, isExamReviewEvent, type examReviewTodaySteps, type ExamReviewData, type ExamReviewEvent } from "@/lib/exam-review-pool";
 import { defaultTaskPlannedDate, taskCompletionDate, taskDeadlineLabel, taskModeOf, taskProgressOf, taskStatusOf, type TaskScheduleLike } from "@/lib/task-progress";
-import { ReviewPoolStepCheck, ReviewPoolSteps, toggleReviewPoolStep } from "./CourseReviewPool";
+import { PoolActions, PoolNote, ReviewPoolStepCheck, ReviewPoolSteps, toggleReviewPoolStep } from "./CourseReviewPool";
 import "./course-review-pool.css";
 import "./exam-review-pool.css";
 
@@ -16,7 +16,6 @@ type ExamReviewTaskActions = {
   onToggleTask: (taskId: string) => void;
   onPlanToday: (taskId: string) => void;
   onCancelToday: (taskId: string) => void;
-  onArchiveTask: (taskId: string, archived: boolean) => void;
   onDeleteTask: (taskId: string) => void;
   onChangeSteps: (taskId: string, steps: ReviewPoolStep[]) => void;
 };
@@ -53,16 +52,14 @@ function ExamTodaySummary({ summary: { todayTotal, todayCompleted } }: { summary
   return <span className="reviewPoolStepSummary">{todayCompleted ? todayCompleted === todayTotal ? `今日完成 ${todayCompleted} 项` : `今日完成 ${todayCompleted}/${todayTotal} 项` : `今日复习 ${todayTotal} 项`}</span>;
 }
 
-function ExamReviewTasks({ event, tasks, today, readOnly, initialStageId, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onDeleteTask, onChangeSteps }: Pick<ExamReviewProps, "tasks" | "today" | "readOnly"> & ExamReviewTaskActions & { event: ExamReviewEvent; initialStageId?: string }) {
+function ExamReviewTasks({ event, tasks, today, readOnly, initialStageId, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onDeleteTask, onChangeSteps }: Pick<ExamReviewProps, "tasks" | "today" | "readOnly"> & ExamReviewTaskActions & { event: ExamReviewEvent; initialStageId?: string }) {
   const [expandedStages, setExpandedStages] = useState(() => new Set(initialStageId ? [initialStageId] : []));
   const sectionId = useId();
   const legacySteps = event.examReview?.steps ?? [];
-  const summary = poolSummary(event, tasks, today);
   const activeTasks = tasks.filter((task) => !task.examArchived);
-  const archivedTasks = tasks.filter((task) => task.examArchived);
   return <section className="reviewPoolSteps examReviewSteps" aria-label={`${event.title} 训练阶段`}>
-    <div className="reviewPoolStepsHead"><span>训练阶段 · {summary.completed}/{summary.total}</span>
-      <button type="button" className="textButton" disabled={readOnly} onClick={() => onCreateTask(event.id)}>＋ 训练阶段</button></div>
+    <div className="reviewPoolStepsHead"><span>阶段</span>
+      {!readOnly && <button type="button" className="textButton" onClick={() => onCreateTask(event.id)}>＋ 阶段</button>}</div>
     {activeTasks.length > 0 && <ul>{activeTasks.map((task, index) => {
       const done = taskStatusOf(task) === "已完成";
       const expanded = expandedStages.has(task.id);
@@ -71,7 +68,7 @@ function ExamReviewTasks({ event, tasks, today, readOnly, initialStageId, onCrea
       const selectedToday = examReviewTaskSelectedOnDate(task, today);
       const plannedDate = defaultTaskPlannedDate(task);
       const multi = taskModeOf(task) === "multi";
-      const schedule = [multi ? "长期任务" : "短期任务", multi && !done ? `${taskStatusOf(task)} · ${taskProgressOf(task)}%` : "", plannedDate ? `${plannedDate} 推进` : "", task.due ? `截止 ${taskDeadlineLabel(task)}` : "未设截止"].filter(Boolean).join(" · ");
+      const schedule = [multi && !done ? `${taskProgressOf(task)}%` : "", plannedDate ? `${plannedDate} 推进` : "", task.due ? `截止 ${taskDeadlineLabel(task)}` : ""].filter(Boolean).join(" · ");
       return <li key={task.id} className="examReviewStage">
         <div className="examReviewStageRow">
           <button type="button" role="checkbox" className="checkButton reviewPoolCheck" aria-checked={done}
@@ -85,17 +82,18 @@ function ExamReviewTasks({ event, tasks, today, readOnly, initialStageId, onCrea
               return next;
             })}>
               <span className={done ? "reviewPoolStepDone" : undefined}>{task.title}</span>
-              {activeSteps.length > 0 && <span className="examReviewTaskMeta examReviewStageCount">{activeSteps.filter((step) => step.done).length}/{activeSteps.length} 小任务</span>}
+              {activeSteps.length > 0 && <span className="poolStepProgress" aria-label={`已完成 ${activeSteps.filter((step) => step.done).length}/${activeSteps.length} 项小任务`}>{activeSteps.filter((step) => step.done).length}/{activeSteps.length}</span>}
               <span className={`reviewPoolDisclosure${expanded ? " reviewPoolDisclosureOpen" : ""}`} aria-hidden="true">›</span>
             </button>
-            <span className="examReviewTaskMeta">{schedule}</span>
+            {schedule && <span className="examReviewTaskMeta">{schedule}</span>}
           </div>
           {activeSteps.length === 0 && (selectedToday || !done) && <button type="button" className="textButton reviewPoolStepChoose" disabled={readOnly}
             aria-label={`${selectedToday ? "取消今天复习" : "今天复习"}：${event.title} · ${task.title}`}
             onClick={() => selectedToday ? onCancelToday(task.id) : onPlanToday(task.id)}>{selectedToday ? "取消今天" : "今天做"}</button>}
-          <button type="button" className="reviewPoolStepEdit" disabled={readOnly} aria-label={`修改训练阶段：${task.title}`} onClick={() => onEditTask(task.id)}>修改</button>
-          <button type="button" className="reviewPoolStepRemove" disabled={readOnly} aria-label={`归档训练阶段：${task.title}`} onClick={() => onArchiveTask(task.id, true)}>归档</button>
-          {!readOnly && <button type="button" className="reviewPoolDelete" aria-label={`删除训练阶段：${task.title}`} onClick={() => onDeleteTask(task.id)}>删除</button>}
+          {!readOnly && <PoolActions label={`管理训练阶段：${task.title}`}>
+            <button type="button" onClick={() => onEditTask(task.id)}>修改阶段</button>
+            <button type="button" className="poolActionDanger" onClick={() => onDeleteTask(task.id)}>删除阶段</button>
+          </PoolActions>}
         </div>
         {expanded && <div id={detailId} className="examReviewStageSteps">
           <ReviewPoolSteps label={task.title} steps={task.examSteps} today={event.done ? undefined : today} readOnly={readOnly} onChange={(steps) => onChangeSteps(task.id, steps)} />
@@ -103,16 +101,7 @@ function ExamReviewTasks({ event, tasks, today, readOnly, initialStageId, onCrea
         </div>}
       </li>;
     })}</ul>}
-    {archivedTasks.length > 0 && <details className="reviewPoolArchive"><summary>已归档训练（{archivedTasks.length}）</summary><ul>
-      {archivedTasks.map((task) => <li key={task.id}>
-        <span className="reviewPoolStepTitle">{task.done ? "✓ " : ""}{task.title}</span>
-        {!readOnly && <span className="reviewPoolItemActions">
-          <button type="button" className="textButton" onClick={() => onArchiveTask(task.id, false)}>恢复</button>
-          <button type="button" className="reviewPoolDelete" aria-label={`删除训练阶段：${task.title}`} onClick={() => onDeleteTask(task.id)}>删除</button>
-        </span>}
-      </li>)}
-    </ul></details>}
-    {legacySteps.length > 0 && <div className="examReviewLegacyTasks"><p>以下旧训练任务已保留。任务数量达到上限时，腾出空间后刷新即可转换。</p><ul>{legacySteps.map((step) => <li key={step.id}><span aria-label={step.done ? "已完成" : "未完成"}>{step.done ? "✓" : "○"}</span><span className={`reviewPoolStepTitle${step.done ? " reviewPoolStepDone" : ""}`}>{step.title}</span></li>)}</ul></div>}
+    {legacySteps.length > 0 && <div className="examReviewLegacyTasks"><p>待转换的旧任务（整理任务空间后可转换）</p><ul>{legacySteps.map((step) => <li key={step.id}><span aria-label={step.done ? "已完成" : "未完成"}>{step.done ? "✓" : "○"}</span><span className={`reviewPoolStepTitle${step.done ? " reviewPoolStepDone" : ""}`}>{step.title}</span></li>)}</ul></div>}
   </section>;
 }
 
@@ -123,7 +112,7 @@ export function ExamReviewPoolEntry({ onOpen }: { onOpen: () => void }) {
   </button>;
 }
 
-export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, initialEventId, initialStageId, onClose, onChange, onCreateExam, onEditExam, onToggleExam, onExcludeExam, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onArchiveTask, onDeleteTask, onChangeSteps, importer }: ExamReviewProps & {
+export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, initialEventId, initialStageId, onClose, onChange, onCreateExam, onEditExam, onToggleExam, onExcludeExam, onCreateTask, onEditTask, onToggleTask, onPlanToday, onCancelToday, onDeleteTask, onChangeSteps, importer }: ExamReviewProps & {
   initialEventId?: string;
   initialStageId?: string;
   importer?: ReactNode;
@@ -210,20 +199,25 @@ export function ExamReviewPoolDialog({ events, tasks, courses, today, readOnly, 
         const review = reviewOf(event);
         const relatedTasks = tasksByExam.get(event.id) ?? [];
         const summary = poolSummary(event, relatedTasks, today);
-        const course = courseOf(event, courses);
         if (scope === "excluded") return <li key={event.id} className="examReviewExam examReviewExcludedRow">
-          <div className="examReviewExamTitle"><strong>{event.title}</strong><span className="examReviewExamMeta">{course ? `${course} · ` : ""}{dateOf(event)}</span></div>
+          <div className="examReviewExamTitle"><strong>{event.title}</strong><span className="examReviewExamMeta">{dateOf(event)}</span></div>
           <button type="button" className="textButton" disabled={readOnly} aria-label={`恢复到考试池：${event.title}`} onClick={() => restoreExam(event)}>恢复到考试池</button>
         </li>;
         return <li key={event.id} className="examReviewExam">
+          <div className="examReviewExamRow">
           <button type="button" ref={(focusEvent ?? initialEventId) === event.id ? initialRef : undefined} className="examReviewExamToggle" aria-expanded={open} aria-label={`${open ? "收起" : "展开"}考试复习：${event.title}`} onClick={() => setExpanded((current) => { const next = new Set(current); if (next.has(event.id)) next.delete(event.id); else next.add(event.id); return next; })}>
-            <span className="examReviewExamTitle"><strong>{event.title}</strong><span className="examReviewExamMeta">{event.assessmentType === "quiz" ? "测验" : "考试"}{course ? ` · ${course}` : ""} · {dateOf(event)}</span><ExamTodaySummary summary={summary} /></span>
+            <span className="examReviewExamTitle"><strong>{event.title}</strong><span className="examReviewExamMeta">{event.assessmentType === "quiz" ? "测验 · " : ""}{dateOf(event)}</span><ExamTodaySummary summary={summary} /></span>
             <span className="examReviewExamCount">{summary.completed}/{summary.total}</span><span className={`reviewPoolDisclosure${open ? " reviewPoolDisclosureOpen" : ""}`} aria-hidden="true">›</span>
           </button>
+          {!readOnly && <PoolActions label={`管理考试：${event.title}`}>
+            <button type="button" onClick={() => onEditExam(event.id)}>修改考试</button>
+            <button type="button" onClick={() => onToggleExam(event.id)}>{event.done ? "重新打开考试" : "标记考试结束"}</button>
+            <button type="button" className="poolActionDanger" title="保留原事项与复习记录" onClick={() => { onExcludeExam(event.id, true); setRemoved({ id: event.id, title: event.title }); }}>移出考试池</button>
+          </PoolActions>}
+          </div>
           {open && <div className="reviewPoolDetails examReviewExamDetails">
-            <div className="reviewPoolItemActions"><button type="button" className="textButton" disabled={readOnly} onClick={() => onEditExam(event.id)}>修改考试</button><button type="button" className="textButton" disabled={readOnly} onClick={() => onToggleExam(event.id)}>{event.done ? "重新打开考试" : "标记考试结束"}</button><button type="button" className="textButton" disabled={readOnly} aria-label={`移出考试池：${event.title}`} title="仅移出考试池，保留原事项和复习内容" onClick={() => { onExcludeExam(event.id, true); setRemoved({ id: event.id, title: event.title }); }}>移出考试池</button></div>
-            <ExamReviewTasks event={event} tasks={relatedTasks} today={today} readOnly={readOnly} initialStageId={initialStageId} onCreateTask={onCreateTask} onEditTask={onEditTask} onToggleTask={onToggleTask} onPlanToday={onPlanToday} onCancelToday={onCancelToday} onArchiveTask={onArchiveTask} onDeleteTask={onDeleteTask} onChangeSteps={onChangeSteps} />
-            <label className="reviewPoolNote"><span>进度与备注</span><textarea aria-label={`${event.title} 复习进度与备注`} rows={3} maxLength={4000} value={review.note} disabled={readOnly} onChange={(change) => onChange(event.id, { note: change.target.value })} /></label>
+            <ExamReviewTasks event={event} tasks={relatedTasks} today={today} readOnly={readOnly} initialStageId={initialStageId} onCreateTask={onCreateTask} onEditTask={onEditTask} onToggleTask={onToggleTask} onPlanToday={onPlanToday} onCancelToday={onCancelToday} onDeleteTask={onDeleteTask} onChangeSteps={onChangeSteps} />
+            <PoolNote label={`${event.title} 复习备注`} note={review.note} readOnly={readOnly} onChange={(note) => onChange(event.id, { note })} />
           </div>}
         </li>;
           })}</ul>

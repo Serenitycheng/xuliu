@@ -45,7 +45,6 @@
 }
 .reviewPoolClose { display: grid; place-items: center; flex: 0 0 34px; height: 34px; padding: 0; border: 1px solid var(--line); border-radius: 50%; color: var(--muted); background: var(--paper-soft); font-size: 22px; }
 .reviewPoolContents { padding: 7px 26px 25px; }
-.reviewPoolDelete { justify-self: end; padding: 6px 0; border: 0; color: var(--appearance-danger, #a7443c); background: transparent; font-size: 12px; }
 .reviewPoolCourse { padding-top: 22px; }
 .reviewPoolCourse + .reviewPoolCourse { margin-top: 8px; border-top: 1px solid var(--line); }
 .reviewPoolCourse > .poolCourseHeader { display: flex; align-items: center; gap: 8px; color: var(--text); cursor: pointer; list-style: none; padding: 3px 0 8px; font-size: 14px; }
@@ -54,9 +53,16 @@
 .reviewPoolCourse[open] > .poolCourseHeader::before { transform: rotate(90deg); }
 .poolCourseHeader strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .poolCourseHeader span { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.reviewPoolOrder { display: inline-flex; flex: none; gap: 5px; }
-.reviewPoolOrder button { min-width: 19px; }
-.reviewPoolOrder button:disabled { opacity: .4; }
+.poolActions { position: relative; flex: 0 0 auto; }
+.poolActions > summary { display: grid; place-items: center; list-style: none; width: 28px; height: 28px; border-radius: 6px; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+.poolActions > summary::-webkit-details-marker { display: none; }
+.poolActions > summary:hover, .poolActions[open] > summary { background: var(--paper-soft); color: var(--text); }
+.poolActions > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.poolActionList { position: absolute; right: 0; top: calc(100% + 4px); z-index: 3; min-width: 112px; padding: 5px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); box-shadow: 0 6px 24px #0002; }
+.poolActionList > button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 5px; color: var(--text); background: transparent; text-align: left; white-space: nowrap; font: inherit; font-size: 12px; }
+.poolActionList > button:hover, .poolActionList > button:focus-visible { background: var(--paper-soft); }
+.poolActionList > .poolActionDanger { color: var(--appearance-danger, #a7443c); }
+.poolStepProgress { flex: 0 0 auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .reviewPoolArchive { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .reviewPoolArchive summary { cursor: pointer; }
 .reviewPoolArchive li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -68,7 +74,7 @@
 .reviewPoolCheck[aria-checked="true"] { border-color: var(--accent); background: var(--accent); }
 .reviewPoolCheck:disabled { cursor: default; }
 .reviewPoolChapter { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 38px; padding: 5px 0; border: 0; color: var(--text); background: transparent; text-align: left; font-size: 14px; }
-.reviewPoolProgressLabel { color: var(--muted); font-size: 11px; font-weight: 400; white-space: nowrap; }
+.reviewPoolChapter > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .reviewPoolStepSummary { display: inline-block; flex-shrink: 0; padding: 2px 6px; border-radius: 5px; color: var(--appearance-link, var(--text)); background: color-mix(in srgb, var(--accent) 10%, var(--paper)); font-size: 11px; font-weight: 500; line-height: 1.5; white-space: nowrap; }
 .reviewPoolTodayCourse .reviewPoolStepSummary { margin-left: 8px; }
 .reviewPoolDisclosure { margin-left: auto; color: var(--faint); font-size: 21px; transform: rotate(0deg); }
@@ -77,11 +83,10 @@
 .reviewPoolSelected { color: var(--muted); background: var(--paper-soft); }
 .reviewPoolDone .reviewPoolChapter > span:first-child, .reviewPoolDone .reviewPoolTodayTitle > span:first-child { color: var(--muted); text-decoration: line-through; }
 .reviewPoolDetails { display: grid; gap: 17px; margin: 1px 0 13px 34px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-soft); }
-.reviewPoolItemActions { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.reviewPoolItemActions .textButton { padding: 6px 0; font-size: 12px; }
 .reviewPoolEditForm { margin: 0; padding: 0; border: 0; }
-.reviewPoolNote { display: grid; gap: 8px; min-width: 0; color: var(--muted); font-size: 12px; }
-.reviewPoolNote textarea { min-width: 0; width: 100%; min-height: 86px; padding: 10px 11px; resize: vertical; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--paper); font: inherit; line-height: 1.7; }
+.poolNote { min-width: 0; color: var(--muted); font-size: 12px; }
+.poolNote > summary { cursor: pointer; }
+.poolNote textarea { display: block; margin-top: 8px; min-width: 0; width: 100%; min-height: 72px; padding: 9px 10px; resize: vertical; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--paper); font: inherit; line-height: 1.7; }
 .reviewPoolSources { min-width: 0; overflow-wrap: anywhere; }
 .reviewPoolSources h4 { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .reviewPoolSources pre { white-space: pre-wrap; }
@@ -106,7 +111,7 @@
 .reviewPoolTodayCancel { padding: 7px 0 7px 5px; border: 0; color: var(--muted); background: transparent; font-size: 11px; white-space: nowrap; }
 .reviewPoolTodayCancel:disabled { cursor: default; opacity: .5; }
 :is(.reviewPoolEntry, .reviewPoolDialog button, .reviewPoolToday button):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-.reviewPoolNote textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.poolNote textarea:focus-visible, .poolNote > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .reviewPoolSteps { min-width: 0; font-size: 12px; }
 .reviewPoolStepsHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--muted); }
 .reviewPoolStepsHead button { padding: 2px 0; font-size: 12px; }
@@ -116,7 +121,6 @@
 .reviewPoolStepChoose { padding: 4px 0; white-space: nowrap; font-size: 11px; }
 .reviewPoolSteps li span { overflow-wrap: anywhere; }
 .reviewPoolStepDone { color: var(--muted); text-decoration: line-through; }
-.reviewPoolStepRemove, .reviewPoolStepEdit { flex-shrink: 0; padding: 4px 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; }
 .reviewPoolStepForm { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .reviewPoolStepForm input { flex: 1; min-width: 80px; padding: 8px; border: 1px solid var(--line); border-radius: 6px; color: var(--text); background: var(--paper); font: inherit; }
 .reviewPoolStepForm button { padding: 6px 2px; font-size: 12px; }
