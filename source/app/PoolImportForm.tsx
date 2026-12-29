@@ -27,6 +27,7 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
   const courseVisible = reviewPoolCourseVisibility(workspace.courses);
   const courses = [...new Set([
     ...workspace.courses.map((item) => item.title),
+    ...(workspace.reviewPool?.groups?.flatMap((group) => "course" in group ? [group.course] : []) ?? []),
     ...(workspace.reviewPool?.items.map((item) => item.course) ?? []),
   ])].filter(courseVisible);
   const exams = workspace.milestones.filter((event) => !event.done && isExamReviewEvent(event));
@@ -60,6 +61,7 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
 
   function summary(value: NonNullable<typeof preview>) {
     const parts = [`新增 ${value.stages} 个阶段、${value.steps} 个小任务`];
+    if (value.groupChanges.length) parts.push(value.groupChanges.length + " 项大阶段变更");
     if (value.updated) parts.push(`更新 ${value.updated} 个阶段`);
     if (value.archivedStages) parts.push(`移出 ${value.archivedStages} 个阶段（保留记录）`);
     if (value.archivedSteps) parts.push(`归档 ${value.archivedSteps} 个小任务`);
@@ -133,18 +135,21 @@ export function PoolImportForm({ kind, workspace, initialEventId, onApply }: Pro
       {mode === "sync" && <span>同步所选{kind === "learning" ? "课程" : "考试"}的完整清单及顺序。移出旧阶段时保留历史记录，无记录的未完成项删除。省略 steps 则保留原小任务。</span>}
     </label>
     <details className="poolImportTemplate"><summary>导入模板</summary>
+      <span>groups 是大阶段，每个大阶段包含 stages（阶段），每个阶段可含 steps（小任务）。顶层 stages 用于未分组阶段。旧版清单可省略 groups，保留原分组。</span>
+      {mode !== "add" && <span>跨大阶段移动时保留阶段 id。完整同步会移除清单外的大阶段。</span>}
       {mode !== "add" && <span>改名时保留原 id，或用 previousTitle 指定原名称。</span>}
       {kind === "exam" && <span>可用 exam 指定考试名称。</span>}
-      <pre>{mode === "sync" ? POOL_IMPORT_SYNC_EXAMPLE : mode === "update" ? POOL_IMPORT_UPDATE_EXAMPLE : POOL_IMPORT_EXAMPLE}</pre>
+      <pre>{(mode === "sync" ? POOL_IMPORT_SYNC_EXAMPLE : mode === "update" ? POOL_IMPORT_UPDATE_EXAMPLE : POOL_IMPORT_EXAMPLE)
+        .replace('"course": "课程名称"', kind === "exam" ? '"exam": "考试名称"' : '"course": "课程名称"')}</pre>
     </details>
     <div className="reviewPoolAddActions">{canExport && <button type="button" className="textButton" onClick={downloadPlan}>导出当前计划</button>}<button type="submit" className="softButton" disabled={reading || !source.trim()}>预览导入</button></div>
-    {plan && !preview && !previewError && <span className="poolImportResult" role="status">已识别 {plan.stages.length} 个阶段，请选择{kind === "learning" ? "课程" : "考试"}。</span>}
+    {plan && !preview && !previewError && <span className="poolImportResult" role="status">已识别 {plan.groups?.length ?? 0} 个大阶段、{plan.stages.length + (plan.groups ?? []).reduce((n, group) => n + group.stages.length, 0)} 个阶段，请选择{kind === "learning" ? "课程" : "考试"}。</span>}
     {error || previewError ? <p role="alert">{error || previewError}</p> : null}
     {preview && plan && <section className="poolImportPreview" aria-label="导入预览">
       <strong>{preview.hasChanges ? summary(preview) : "没有可导入的改动，请核对各阶段状态"}</strong>
       {mode === "sync" && <p>同步目标：{kind === "learning" ? course : exams.find((exam) => exam.id === eventId)?.title}</p>}
-      <ul>{preview.rows.map((row, index) => <li key={index}>
-        {row.title} <span>· {row.status}</span>
+      <ul>{preview.groupChanges.map((change, index) => <li key={"group-" + index}>{change}</li>)}{preview.rows.map((row, index) => <li key={index}>
+        {row.group && <strong>{row.group} › </strong>}{row.title} <span>· {row.status}</span>
         {(row.added.length > 0 || !!row.changes?.length) && <ul>
           {row.added.map((title) => <li key={`added-${title}`}>新增「{title}」</li>)}
           {row.changes?.map((change, index) => <li key={`change-${index}`}>{change}</li>)}

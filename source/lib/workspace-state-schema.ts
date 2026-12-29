@@ -1,3 +1,4 @@
+import { sameReviewCourse } from "./course-review-pool.ts";
 import { z } from "zod";
 import { STUDY_AUTOMATION_RULE_VERSION } from "./study-task-automation.ts";
 import { createInitialFinanceState, isValidLocalDate, isValidLocalTime, isValidMonthKey } from "./finance.ts";
@@ -128,12 +129,17 @@ const reviewPoolSteps = z.array(z.object({
   }
 });
 
+const groupFields = { id, title: shortText.trim().min(1) };
 const courseReviewPool = z.object({
+  groups: z.array(z.union([
+    z.object({ ...groupFields, course: shortText.trim().min(1) }).strict(),
+    z.object({ ...groupFields, eventId: id }).strict(),
+  ])).max(2000).optional(),
   version: z.literal(1),
   items: z.array(z.object({
     id,
     course: shortText.min(1),
-    chapter: shortText.min(1),
+    chapter: shortText.min(1), poolGroupId: id.optional(),
     progress: z.number().int().min(0).max(100),
     note: text,
     done: z.boolean(),
@@ -172,7 +178,7 @@ export const workspaceStateSchema = z.object({
   reviewPool: courseReviewPool.optional(),
   tasks: z.array(z.object({
     id, title: shortText, area, source: shortText, due: date.optional(), done: z.boolean(), completedDate: date.optional(), dismissedTodayDate: date.optional(), today: z.boolean(), elapsed: z.number().int().min(0).max(10_000_000),
-    parentId: id.optional(), parentMilestoneId: id.optional(), examEventId: id.optional(), examSelectedDate: date.optional(), examArchived: z.literal(true).optional(), examSteps: reviewPoolSteps.optional(), courseId: id.optional(), showOnCalendar: z.boolean().optional(), progressedDates: z.array(date).max(36_600).optional(), blocks: z.array(block).max(2000).optional(),
+    parentId: id.optional(), parentMilestoneId: id.optional(), poolGroupId: id.optional(), examEventId: id.optional(), examSelectedDate: date.optional(), examArchived: z.literal(true).optional(), examSteps: reviewPoolSteps.optional(), courseId: id.optional(), showOnCalendar: z.boolean().optional(), progressedDates: z.array(date).max(36_600).optional(), blocks: z.array(block).max(2000).optional(),
     requirements: text.optional(), attachments: z.array(storedAttachment).max(50).optional(), parentCandidate: z.boolean().optional(),
     mode: z.enum(["single", "multi"]).optional(), startDate: date.optional(), dueTime: time.optional(), plannedDate: date.optional(), status: taskStatus.optional(), progress: z.number().int().min(0).max(100).optional(), progressLogs: z.array(taskProgressLog).max(2_000).optional(),
   }).strict().superRefine((task, context) => {
@@ -253,6 +259,18 @@ export const workspaceStateSchema = z.object({
   }).strict(),
   themes: z.record(z.string().max(40), z.string().regex(/^#[0-9A-Fa-f]{6}$/)),
 }).strict().superRefine((state, context) => {
+  const groups = new Map(state.reviewPool?.groups?.map((group) => [group.id, group]));
+  if (groups.size !== (state.reviewPool?.groups?.length ?? 0)) context.addIssue({ code: "custom", path: ["reviewPool", "groups"], message: "大阶段编号重复" });
+  state.reviewPool?.items.forEach((item, index) => {
+    if (!item.poolGroupId) return;
+    const group = groups.get(item.poolGroupId);
+    if (!group || !("course" in group) || !sameReviewCourse(group.course, item.course)) context.addIssue({ code: "custom", path: ["reviewPool", "items", index], message: "大阶段与课程不匹配" });
+  });
+  state.tasks.forEach((task, index) => {
+    if (!task.poolGroupId) return;
+    const group = groups.get(task.poolGroupId);
+    if (!group || !("eventId" in group) || group.eventId !== task.examEventId) context.addIssue({ code: "custom", path: ["tasks", index], message: "大阶段与考试不匹配" });
+  });
   const error = parentError(state.tasks, state.milestones);
   if (error) context.addIssue({ code: "custom", path: ["tasks"], message: error });
   const accounts = state.finance.storedValueAccounts ?? [];

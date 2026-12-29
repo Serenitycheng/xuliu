@@ -325,3 +325,99 @@ test("a visible exam stage with the same name as retained history imports by its
     assert.deepEqual(saved.tasks[1], old);
   }
 });
+
+const finalExam = { id: "exam", title: "期末", assessmentType: "exam", date: "", time: "", location: "", requirements: "", area: "课内", done: false };
+const learningTarget = { kind: "learning", course: "线代" };
+const examTarget = { kind: "exam", eventId: finalExam.id };
+const grouped = { groups: [
+  { title: "基础", stages: [{ title: "第一章", steps: ["练习"] }] },
+  { title: "冲刺", stages: [{ title: "第一章", steps: ["计时"] }] },
+  { title: "备用", stages: [] },
+], stages: [{ title: "机动" }] };
+const savePatch = (state, result) => workspaceStateSchema.parse({ ...state, ...result.patch });
+for (const target of [learningTarget, examTarget]) {
+  test(target.kind + " three-level import scopes duplicate names, preserves empty groups and round-trips", () => {
+    const state = { ...createEmptyWorkspaceState(), milestones: [finalExam] };
+    const uid = makeId();
+    const plan = parsePoolImport("export default " + JSON.stringify(grouped));
+    const added = preparePoolImport(state, plan, target, uid);
+    assert.equal(added.groupChanges.length, 3);
+    assert.equal(added.stages, 3);
+    const saved = savePatch(state, added);
+    assert.equal(preparePoolImport(saved, plan, target, uid).hasChanges, false);
+    const exported = parsePoolImport(JSON.stringify(exportPoolImportPlan(saved, target)));
+    assert.deepEqual(exported.groups.map((g) => g.stages.length), [1, 1, 0]);
+    assert.equal(exported.stages.length, 1);
+    assert.equal(preparePoolImport(saved, exported, target, uid, "sync").hasChanges, false);
+    exported.groups.reverse();
+    exported.groups[0].title = "加练";
+    const reordered = preparePoolImport(saved, exported, target, uid, "sync");
+    assert.ok(reordered.groupChanges.includes("调整大阶段顺序"));
+    const next = savePatch(saved, reordered);
+    assert.deepEqual(next.reviewPool.groups.map((g) => g.title), ["加练", "冲刺", "基础"]);
+    assert.equal(preparePoolImport(next, exported, target, uid, "sync").hasChanges, false);
+  });
+
+  test(target.kind + " classifies an existing flat stage, then moves by ID without losing dates, IDs or notes", () => {
+    const state = { ...createEmptyWorkspaceState(), milestones: [finalExam] };
+    const uid = makeId();
+    const initial = { stages: [{ title: "矩阵", note: "私人记录", steps: ["例题"] }] };
+    const saved = savePatch(state, preparePoolImport(state, initial, target, uid));
+    const read = (data) => target.kind === "learning" ? data.reviewPool.items[0] : data.tasks[0];
+    const original = read(saved);
+    const step = (original.steps ?? original.examSteps)[0];
+    Object.assign(step, { selectedDate: "2026-12-18", completedDate: "2026-12-18", done: true });
+    const update = parsePoolImport('{"groups":[{"title":"基础","stages":[{"title":"矩阵"}]},{"title":"冲刺","stages":[]}]}');
+    const classified = savePatch(saved, preparePoolImport(saved, update, target, uid, "update"));
+    assert.deepEqual(read(classified), { ...original, poolGroupId: classified.reviewPool.groups[0].id });
+    const flat = preparePoolImport(classified, initial, target, uid, "sync");
+    assert.equal(flat.hasChanges, false);
+    const exported = exportPoolImportPlan(classified, target);
+    exported.groups[1].stages.push(exported.groups.shift().stages[0]);
+    const moved = savePatch(classified, preparePoolImport(classified, exported, target, uid, "sync"));
+    assert.deepEqual(read(moved), { ...original, poolGroupId: classified.reviewPool.groups[1].id });
+    assert.equal(moved.reviewPool.groups.length, 1);
+    const replaced = preparePoolImport(moved, { groups: [], stages: [{ title: "其他" }] }, target, uid, "sync");
+    assert.equal(replaced.archivedStages, 1);
+    const after = savePatch(moved, replaced);
+    const history = (target.kind === "learning" ? after.reviewPool.items : after.tasks).find((item) => item.id === original.id);
+    assert.equal(history.poolGroupId, undefined);
+    assert.deepEqual((history.steps ?? history.examSteps)[0], step);
+  });
+}
+
+test("group IDs cannot be reused across scopes, and invalid references fail strict saving", () => {
+  const uid = makeId();
+  const state = { ...createEmptyWorkspaceState(), milestones: [finalExam] };
+  const a = savePatch(state, preparePoolImport(state, grouped, learningTarget, uid));
+  const b = savePatch(a, preparePoolImport(a, grouped, examTarget, uid));
+  assert.deepEqual(b.reviewPool.items, a.reviewPool.items);
+  const exported = exportPoolImportPlan(b, learningTarget);
+  assert.throws(() => preparePoolImport(b, exported, examTarget, uid, "update"), /编号/);
+  assert.throws(() => preparePoolImport(b, { groups: [{ title: "空", stages: [] }], stages: [] }, examTarget, uid, "sync"), /清空/);
+  b.tasks[0].poolGroupId = a.reviewPool.groups[0].id;
+  assert.equal(workspaceStateSchema.safeParse(b).success, false);
+  assert.throws(() => parsePoolImport(JSON.stringify({ groups: [{ title: "缺少列表" }] })));
+  assert.throws(() => parsePoolImport(JSON.stringify({ groups: [{ title: "过多", stages: Array(501).fill({ title: "A" }) }] })));
+});
+
+test("interleaved siblings export without a false reorder; full sync moves a unique title but refuses ambiguous moves", () => {
+  const uid = makeId();
+  const input = { groups: [
+    { title: "甲", stages: [{ title: "章节一" }, { title: "章节二" }] },
+    { title: "乙", stages: [{ title: "章节三" }] },
+  ], stages: [] };
+  const state = createEmptyWorkspaceState();
+  const saved = savePatch(state, preparePoolImport(state, input, learningTarget, uid));
+  const [one, two, three] = saved.reviewPool.items;
+  saved.reviewPool.items = [one, three, two];
+  const exported = exportPoolImportPlan(saved, learningTarget);
+  assert.equal(preparePoolImport(saved, exported, learningTarget, uid, "sync").hasChanges, false);
+  input.groups[1].stages.push(input.groups[0].stages.shift());
+  const moved = savePatch(saved, preparePoolImport(saved, input, learningTarget, uid, "sync"));
+  assert.equal(moved.reviewPool.items.find((item) => item.id === one.id).poolGroupId, three.poolGroupId);
+  assert.equal(input.groups[1].stages[1].id, undefined);
+  input.groups.push({ title: "丙", stages: [{ title: "章节一" }] });
+  assert.throws(() => preparePoolImport(saved, input, learningTarget, uid, "sync"), /归属不明确/);
+  assert.throws(() => parsePoolImport('{"stages":[{"title":"错误嵌套","stages":[]}]}'));
+});

@@ -15,7 +15,7 @@ import { CourseReviewPoolDialog, DeferStudyDialog, ReviewPoolEntry, ReviewPoolTo
 import { PoolImportForm } from "./PoolImportForm";
 import { preparePoolImport, type PoolImportMode, type PoolImportTarget } from "@/lib/pool-import";
 import type { PoolImportPlan } from "@/lib/pool-import-script";
-import { deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
+import { groupsForTarget, withPoolGroup, type PoolGroup, deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
 import FocusTimer, { usePomodoroTimer } from "./FocusTimer";
 import { defaultFocusSettings, deleteWorkTarget, descendantTasks, detachRemovedParents, entryMatches, parentError, type FocusSettings, type TimeEntry, type WorkTarget } from "@/lib/task-time";
 import { upload as uploadBlob } from "@vercel/blob/client";
@@ -96,7 +96,7 @@ export type Block = {
 };
 type Milestone = CourseNode;
 type ReviewStudyDraft = { node: Milestone; edited?: boolean };
-type TaskItem = { parentId?: string; parentMilestoneId?: string; examEventId?: string; examSelectedDate?: string; examArchived?: true; examSteps?: ReviewPoolStep[]; courseId?: string; requirements?: string; attachments?: NodeAttachment[]; parentCandidate?: boolean; blocks?: Block[]; id: string; title: string; area: Area; source: string; due?: string; dueTime?: string; plannedDate?: string; progressedDates?: string[]; showOnCalendar?: boolean; dismissedTodayDate?: string; completedDate?: string; done: boolean; today: boolean; elapsed: number; mode?: TaskMode; startDate?: string; status?: TaskProgressStatus; progress?: number; progressLogs?: TaskProgressLog[] };
+type TaskItem = { parentId?: string; parentMilestoneId?: string; poolGroupId?: string; examEventId?: string; examSelectedDate?: string; examArchived?: true; examSteps?: ReviewPoolStep[]; courseId?: string; requirements?: string; attachments?: NodeAttachment[]; parentCandidate?: boolean; blocks?: Block[]; id: string; title: string; area: Area; source: string; due?: string; dueTime?: string; plannedDate?: string; progressedDates?: string[]; showOnCalendar?: boolean; dismissedTodayDate?: string; completedDate?: string; done: boolean; today: boolean; elapsed: number; mode?: TaskMode; startDate?: string; status?: TaskProgressStatus; progress?: number; progressLogs?: TaskProgressLog[] };
 type PageNode = { id: string; space: "thoughts" | "free"; parentId: string | null; title: string; kind: "folder" | "page"; blocks: Block[] };
 type CourseSlot = { id: string; weekday: number; start: string; end: string; location: string; weeks?: string; source?: "manual" | "pku" | "bit" | "ics" };
 type AcademicImportPreset = "pku" | "bit";
@@ -444,7 +444,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const [reviewPoolOpen, setReviewPoolOpen] = useState<string | null>(null);
   const [examPoolOpen, setExamPoolOpen] = useState<{ eventId?: string; stageId?: string } | null>(null);
   const [examEventDraft, setExamEventDraft] = useState<string | null>(null);
-  const [examTaskDraft, setExamTaskDraft] = useState<{ eventId: string; taskId?: string } | null>(null);
+  const [examTaskDraft, setExamTaskDraft] = useState<{ eventId: string; taskId?: string; poolGroupId?: string } | null>(null);
   const [reviewDate, setReviewDate] = useState(dateKey);
   useEffect(() => {
     const updateDate = () => setReviewDate(dateKey());
@@ -796,6 +796,20 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     }
     setData((current) => ({ ...current, ...patch }));
   };
+  const changeGroups = (target: PoolImportTarget, next: PoolGroup[]) => {
+    if (readOnly || !data.reviewPool) return;
+    const previous = groupsForTarget(data.reviewPool.groups, target);
+    const groups = [...(data.reviewPool.groups ?? []).filter((group) => !previous.includes(group)), ...next];
+    if (groups.length > 2000 || next.length > 500) { window.alert("大阶段数量超出上限。"); return; }
+    const removed = new Set(previous.filter((group) => !next.some((entry) => entry.id === group.id)).map((group) => group.id));
+    function detach<T extends { poolGroupId?: string }>(item: T) {
+      return item.poolGroupId && removed.has(item.poolGroupId) ? withPoolGroup(item) : item;
+    }
+    setData((current) => current.reviewPool ? {
+      ...current, reviewPool: { ...current.reviewPool, groups, items: current.reviewPool.items.map(detach) },
+      tasks: current.tasks.map(detach),
+    } : current);
+  };
   const changeReviewItem = (id: string, patch: Partial<Pick<ReviewPoolItem, "course" | "chapter" | "progress" | "note" | "done" | "selectedDate" | "steps">>) => {
     setData((current) => updateReviewPoolItem(current, id, patch, dateKey()));
   };
@@ -824,8 +838,8 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const learningCounts = reviewPoolTodayCounts(todayReviewItems, reviewDate);
   const reviewCounts = { total: learningCounts.total + examToday.length, completed: learningCounts.completed + examToday.filter(({ step }) => step.done).length };
   const reviewToday = <>
-    <ReviewPoolToday items={todayReviewItems} today={reviewDate} readOnly={readOnly} onChange={changeReviewItem} onOpenItem={setReviewPoolOpen} />
-    <ExamReviewToday rows={examToday} readOnly={readOnly} onChangeSteps={changeExamSteps} onOpenStage={(eventId, stageId) => setExamPoolOpen({ eventId, stageId })} />
+    <ReviewPoolToday groups={data.reviewPool?.groups} items={todayReviewItems} today={reviewDate} readOnly={readOnly} onChange={changeReviewItem} onOpenItem={setReviewPoolOpen} />
+    <ExamReviewToday groups={data.reviewPool?.groups} rows={examToday} readOnly={readOnly} onChangeSteps={changeExamSteps} onOpenStage={(eventId, stageId) => setExamPoolOpen({ eventId, stageId })} />
   </>;
   const reviewEntry = <div className="reviewPoolEntries">{data.reviewPool && <ReviewPoolEntry onOpen={() => setReviewPoolOpen("")} />}<ExamReviewPoolEntry onOpen={() => setExamPoolOpen({})} /></div>;
   const todayTasks = taskListData.tasks.filter((task) => isLinkedExamReviewTask(task, data.milestones)
@@ -966,9 +980,11 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
         : { ...current, milestones: current.milestones.map((entry) => entry.id === advancingWork.id && isTaskNode(entry) ? advanceWorkForDate(entry, date, nextDate) : entry) });
       setAdvancingWork(null);
     }} />}
-    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen}
+    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog groups={data.reviewPool.groups} onGroups={changeGroups}
+      onAssign={(id, groupId) => changeReviewPoolItems((items) => items.map((item) => item.id === id ? withPoolGroup(item, groupId) : item))}
+      key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen}
       importer={<PoolImportForm kind="learning" workspace={data} onApply={applyPoolImport} />}
-      onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onDelete={deleteLearningStage} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => sameReviewCourse(left.course, right.course)))}
+      onClose={() => setReviewPoolOpen(null)} onChange={changeReviewItem} onDelete={deleteLearningStage} onMove={(id, direction) => changeReviewPoolItems((items) => movePoolEntry(items, id, direction, (left, right) => left.poolGroupId === right.poolGroupId && sameReviewCourse(left.course, right.course)))}
       onCreate={(item) => { if (!readOnly) changeReviewPoolItems((items) => {
         const existing = items.find((entry) => entry.id === item.id);
         if (existing) return existing.archived ? items.map((entry) => entry.id === item.id ? item : entry) : items;
@@ -978,7 +994,11 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       key={JSON.stringify([workspaceOwner, examPoolOpen.eventId, examPoolOpen.stageId])} events={data.milestones} tasks={data.tasks} courses={data.courses} today={reviewDate} readOnly={readOnly}
       initialEventId={examPoolOpen.eventId} initialStageId={examPoolOpen.stageId} onClose={() => setExamPoolOpen(null)} onChange={changeExamReview}
       importer={<PoolImportForm kind="exam" workspace={data} initialEventId={examPoolOpen.eventId} onApply={applyPoolImport} />}
-      onCreateTask={(eventId) => {
+      groups={data.reviewPool?.groups} onGroups={changeGroups}
+      onAssign={(id, groupId) => { if (!readOnly) setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? withPoolGroup(task, groupId) : task) })); }}
+      onMove={(id, direction) => { if (!readOnly) setData((current) => ({ ...current, tasks: movePoolEntry(current.tasks, id, direction,
+        (left, right) => !right.examArchived && left.examEventId === right.examEventId && left.poolGroupId === right.poolGroupId) })); }}
+      onCreateTask={(eventId, poolGroupId) => {
         if (readOnly) return;
         if (data.tasks.length >= 10_000) {
           setExamPoolOpen(null);
@@ -986,7 +1006,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
           return;
         }
         setExamPoolOpen({ eventId });
-        setExamTaskDraft({ eventId });
+        setExamTaskDraft({ eventId, poolGroupId });
       }}
       onEditTask={openExamTask}
       onDeleteTask={deleteExamStage}
@@ -1010,7 +1030,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       onSave={(task) => {
         setData((current) => editingExamTask
           ? { ...current, tasks: current.tasks.map((item) => item.id === task.id ? preserveTaskContent(item, task) : item) }
-          : { ...current, tasks: [...current.tasks, task] });
+          : { ...current, tasks: [...current.tasks, withPoolGroup(task, examTaskDraft?.poolGroupId)] });
         setExamTaskDraft(null);
       }}
       onOpenDetail={editingExamTask ? () => {
@@ -1828,7 +1848,7 @@ function StudyReviewDialog({ request, data, setData, onClose, onSaved }: {
 }) {
   const course = data.courses.find((course) => course.id === request.node.courseId)?.title ?? "";
   const title = request.node.title.trim();
-  return <DeferStudyDialog course={course} items={data.reviewPool?.items ?? []} title={request.edited ? "保存到知识学习池" : "以后再学"}
+  return <DeferStudyDialog groups={data.reviewPool?.groups} course={course} items={data.reviewPool?.items ?? []} title={request.edited ? "保存到知识学习池" : "以后再学"}
     initialDraft={{ chapter: title === dailyStudyTitle(course) ? "" : title, note: personalStudyRequirements(request.node.requirements) }} onClose={onClose} onSave={(draft) => {
       const id = uid();
       const currentDate = dateKey();

@@ -4,7 +4,25 @@ import { type TaskScheduleLike } from "./task-progress.ts";
 
 export type ReviewPoolSource = { kind: "task" | "milestone"; id: string };
 export type ReviewPoolStep = { id: string; title: string; done: boolean; selectedDate?: string; completedDate?: string; archived?: true };
+export type PoolGroup = { id: string; title: string } & ({ course: string } | { eventId: string });
+export type PoolTarget = { kind: "learning"; course: string } | { kind: "exam"; eventId: string };
+
+export function groupsForTarget(groups: PoolGroup[] = [], target: PoolTarget) {
+  return groups.filter((group) => target.kind === "learning"
+    ? "course" in group && sameReviewCourse(group.course, target.course)
+    : "eventId" in group && group.eventId === target.eventId);
+}
+
+export function withPoolGroup<T extends { poolGroupId?: string }>(item: T, poolGroupId?: string): T {
+  if (item.poolGroupId === poolGroupId) return item;
+  const next = { ...item };
+  if (poolGroupId) next.poolGroupId = poolGroupId;
+  else delete next.poolGroupId;
+  return next;
+}
+
 export type ReviewPoolItem = {
+  poolGroupId?: string;
   id: string;
   course: string;
   chapter: string;
@@ -18,9 +36,9 @@ export type ReviewPoolItem = {
   sources: ReviewPoolSource[];
   steps?: ReviewPoolStep[];
 };
-export type CourseReviewPool = { version: 1; items: ReviewPoolItem[]; removedSources?: ReviewPoolSource[] };
-export type ReviewPoolDraft = Pick<ReviewPoolItem, "course" | "chapter" | "note">;
-export type ReviewPoolTransferDraft = Pick<ReviewPoolDraft, "chapter" | "note"> & { completedToday?: boolean };
+export type CourseReviewPool = { version: 1; groups?: PoolGroup[]; items: ReviewPoolItem[]; removedSources?: ReviewPoolSource[] };
+export type ReviewPoolDraft = Pick<ReviewPoolItem, "course" | "chapter" | "note" | "poolGroupId">;
+export type ReviewPoolTransferDraft = Pick<ReviewPoolDraft, "chapter" | "note" | "poolGroupId"> & { completedToday?: boolean };
 
 function validReviewPoolSteps(value: unknown): value is ReviewPoolStep[] {
   if (!Array.isArray(value) || value.length > 50) return false;
@@ -70,7 +88,8 @@ export function editReviewPoolItem(items: ReviewPoolItem[], id: string, draft: P
   if (!course || !chapter) throw new Error("请填写课程和复习项目");
   if (course.length > 500 || chapter.length > 500) throw new Error("课程或项目最多 500 字");
   const others = items.filter((current) => current.id !== id);
-  if (others.some((current) => sameReviewCourse(current.course, course) && reviewChapterKey(current.chapter) === reviewChapterKey(chapter))) throw new Error("池中已有这个复习项目");
+  const groupId = sameReviewCourse(item.course, course) ? item.poolGroupId : undefined;
+  if (others.some((current) => current.poolGroupId === groupId && sameReviewCourse(current.course, course) && reviewChapterKey(current.chapter) === reviewChapterKey(chapter))) throw new Error("池中已有这个复习项目");
   return { ...item, course: others.find((current) => sameReviewCourse(current.course, course))?.course ?? course, chapter };
 }
 
@@ -81,14 +100,14 @@ export function createReviewPoolItem(items: ReviewPoolItem[], draft: ReviewPoolD
   if (!course || !chapter) throw new Error("请填写课程和复习项目");
   if (course.length > 500 || chapter.length > 500 || note.length > 4000) throw new Error("课程或项目最多 500 字，备注最多 4000 字");
   if (items.length >= 500) throw new Error("复习池最多保存 500 个项目");
-  if (items.some((item) => item.id === id || sameReviewCourse(item.course, course) && reviewChapterKey(item.chapter) === reviewChapterKey(chapter))) throw new Error("池中已有这个复习项目");
+  if (items.some((item) => item.id === id || item.poolGroupId === draft.poolGroupId && sameReviewCourse(item.course, course) && reviewChapterKey(item.chapter) === reviewChapterKey(chapter))) throw new Error("池中已有这个复习项目");
   const courseName = items.find((item) => sameReviewCourse(item.course, course))?.course ?? course;
-  return { id, course: courseName, chapter, note, progress: 0, done: false, sources: [] };
+  return { id, ...(draft.poolGroupId && { poolGroupId: draft.poolGroupId }), course: courseName, chapter, note, progress: 0, done: false, sources: [] };
 }
 
 /** Adding a previously removed stage makes its retained records available again. */
 export function addReviewPoolStage(items: ReviewPoolItem[], draft: ReviewPoolDraft, id: string): ReviewPoolItem {
-  const previous = items.find((item) => item.archived && sameReviewCourse(item.course, draft.course)
+  const previous = items.find((item) => item.archived && item.poolGroupId === draft.poolGroupId && sameReviewCourse(item.course, draft.course)
     && reviewChapterKey(item.chapter) === reviewChapterKey(draft.chapter));
   if (!previous) return createReviewPoolItem(items, draft, id);
   const note = draft.note.trim();
@@ -139,7 +158,7 @@ export function sameReviewCourse(left: string, right: string) {
   return reviewCourseKey(left) === reviewCourseKey(right);
 }
 
-export function groupReviewPoolItems(items: ReviewPoolItem[]) {
+export function groupReviewPoolItems(items: ReviewPoolItem[], parents: PoolGroup[] = []) {
   const groups = new Map<string, { key: string; course: string; items: ReviewPoolItem[] }>();
   for (const item of items) {
     if (item.archived) continue;
@@ -147,6 +166,11 @@ export function groupReviewPoolItems(items: ReviewPoolItem[]) {
     const group = groups.get(key) ?? { key, course: item.course, items: [] };
     group.items.push(item);
     groups.set(key, group);
+  }
+  for (const parent of parents) {
+    if (!("course" in parent)) continue;
+    const key = reviewCourseKey(parent.course);
+    if (!groups.has(key)) groups.set(key, { key, course: parent.course, items: [] });
   }
   return [...groups.values()];
 }
@@ -185,13 +209,13 @@ export function deferStudyToReviewPool<T extends PoolState>(state: T, sourceId: 
   if (!pool || !source || !course || source.done || !source.automationKey?.startsWith("study:") || reviewPoolSourceKeys(state).has(`milestone:${sourceId}`)) return state;
   if (draft.completedToday && (!currentDate || !isValidLocalDate(currentDate))) throw new Error("请选择有效的完成日期");
   const chapter = normalizeReviewChapter(draft.chapter);
-  const existing = pool.items.find((item) => sameReviewCourse(item.course, course.title) && reviewChapterKey(item.chapter) === reviewChapterKey(chapter));
+  const existing = pool.items.find((item) => item.poolGroupId === draft.poolGroupId && sameReviewCourse(item.course, course.title) && reviewChapterKey(item.chapter) === reviewChapterKey(chapter));
   if (existing?.done) throw new Error(existing.archived ? "该学习阶段已有完成记录，请重新添加后标记未完成，或选择其他阶段" : "这个项目已完成，请先标记未完成");
   if (existing && existing.sources.length >= 2_000) throw new Error("此项目的关联记录已达上限");
   const note = draft.note.trim();
   const combinedNote = existing && note && !existing.note.split("\n\n").includes(note) ? [existing.note, note].filter(Boolean).join("\n\n") : existing?.note ?? note;
   const courseName = existing?.course ?? pool.items.find((item) => sameReviewCourse(item.course, course.title))?.course ?? course.title;
-  const created = createReviewPoolItem(existing ? pool.items.filter((item) => item.id !== existing.id) : pool.items, { course: courseName, chapter, note: combinedNote }, existing?.id ?? id);
+  const created = createReviewPoolItem(existing ? pool.items.filter((item) => item.id !== existing.id) : pool.items, { course: courseName, chapter, note: combinedNote, poolGroupId: draft.poolGroupId }, existing?.id ?? id);
   const { archived: _archived, ...retained } = existing ?? created;
   const item: ReviewPoolItem = { ...retained, note: combinedNote, sources: [...(existing?.sources ?? []), { kind: "milestone", id: sourceId }] };
   delete item.selectedDate;
@@ -280,7 +304,7 @@ export function deleteReviewPoolItem<T extends { reviewPool?: CourseReviewPool }
 
 export function restoreReviewPoolItem<T extends { reviewPool?: CourseReviewPool }>(state: T, item: ReviewPoolItem, index: number): T {
   const pool = state.reviewPool;
-  if (!pool || pool.items.length >= 500 || pool.items.some((current) => current.id === item.id || sameReviewCourse(current.course, item.course) && reviewChapterKey(current.chapter) === reviewChapterKey(item.chapter))) return state;
+  if (!pool || pool.items.length >= 500 || pool.items.some((current) => current.id === item.id || current.poolGroupId === item.poolGroupId && sameReviewCourse(current.course, item.course) && reviewChapterKey(current.chapter) === reviewChapterKey(item.chapter))) return state;
   const keys = new Set(item.sources.map(sourceKey));
   const { removedSources: previousSources, ...rest } = pool;
   const removedSources = previousSources?.filter((source) => !keys.has(sourceKey(source)));
@@ -301,6 +325,7 @@ export function updateReviewPoolItem<T extends { reviewPool?: CourseReviewPool }
   return { ...state, reviewPool: { ...state.reviewPool, items: state.reviewPool.items.map((item) => {
     if (item.id !== id) return item;
     const next = { ...item, ...patch, ...(edited ? { course: edited.course, chapter: edited.chapter } : {}) };
+    if (edited && !sameReviewCourse(edited.course, item.course)) delete next.poolGroupId;
     if (steps) next.steps = steps;
     if (patch.progress !== undefined) next.done = patch.progress === 100;
     if (patch.done === true) { next.done = true; next.progress = 100; }

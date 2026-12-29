@@ -6,42 +6,50 @@ const title = z.string().trim().min(1).max(500);
 const id = z.string().trim().min(1).max(120);
 const steps = z.array(z.union([title, z.object({ id: id.optional(), title, previousTitle: title.optional() })])).max(50);
 const rawStage = z.object({
-  id: id.optional(),
+  id: id.optional(), stages: z.never().optional(), groups: z.never().optional(),
   title: title.optional(), chapter: title.optional(), note: z.string().trim().max(4000).optional(),
   previousTitle: title.optional(),
   steps: steps.optional(), subtasks: steps.optional(),
 }).refine((stage) => stage.title || stage.chapter);
 const planSchema = z.object({
-  course: title.optional(), exam: title.optional(), stages: z.array(rawStage).min(1).max(500),
+  course: title.optional(), exam: title.optional(), stages: z.array(rawStage).max(500).default([]),
+  groups: z.array(z.object({
+    id: id.optional(), title, previousTitle: title.optional(), stages: z.array(rawStage).max(500),
+  }).strict()).max(500).optional(),
+}).refine((plan) => {
+  const count = plan.stages.length + (plan.groups ?? []).reduce((n, group) => n + group.stages.length, 0);
+  return count <= 500 && (count > 0 || Boolean(plan.groups?.length));
 });
 
 export type PoolImportStep = string | { id?: string; title: string; previousTitle?: string };
+export type PoolImportStage = { id?: string; title: string; previousTitle?: string; note?: string; steps?: PoolImportStep[]; legacyNumber?: number; legacyCode?: string; legacyTitle?: string };
 export type PoolImportPlan = {
   course?: string; exam?: string;
-  stages: { id?: string; title: string; previousTitle?: string; note?: string; steps?: PoolImportStep[]; legacyNumber?: number; legacyCode?: string; legacyTitle?: string }[];
+  groups?: { id?: string; title: string; previousTitle?: string; stages: PoolImportStage[] }[];
+  stages: PoolImportStage[];
 };
 
 export const POOL_IMPORT_EXAMPLE = JSON.stringify({
   course: "课程名称",
-  stages: [{ title: "第1章", note: "可选备注", steps: ["复习知识点", "完成例题"] }],
+  groups: [{ title: "基础知识", stages: [{ title: "第1章", note: "可选备注", steps: ["复习知识点", "完成例题"] }] }],
 }, null, 2);
 
 export const POOL_IMPORT_UPDATE_EXAMPLE = JSON.stringify({
   course: "课程名称",
-  stages: [{
+  groups: [{ title: "基础知识", stages: [{
     title: "矩阵与线性变换", previousTitle: "矩阵",
     steps: [{ title: "结合示例理解线性变换", previousTitle: "复习知识点" }, "完成例题"],
-  }],
+  }] }],
 }, null, 2);
 
 export const POOL_IMPORT_SYNC_EXAMPLE = JSON.stringify({
   course: "课程名称",
-  stages: [
+  groups: [{ title: "基础知识", stages: [
     { title: "矩阵与线性变换", previousTitle: "矩阵", steps: [
       { title: "结合示例理解线性变换", previousTitle: "复习知识点" }, "完成例题",
     ] },
     { title: "向量空间", steps: ["阅读知识点", "整理题型与通法"] },
-  ],
+  ] }],
 }, null, 2);
 
 type Node = {
@@ -216,25 +224,27 @@ export function parsePoolImport(source: string): PoolImportPlan {
     }
   }
   const parsed = planSchema.safeParse(Array.isArray(value) ? { stages: value } : value);
-  if (!parsed.success) throw new Error("未识别到可导入的阶段。请使用下方模板，填写阶段标题和小任务。");
+  if (!parsed.success) throw new Error("未识别到可导入的阶段。请按模板填写 groups、stages 和小任务，阶段总数不超过 500。");
+  const normalize = (stage: z.infer<typeof rawStage>): PoolImportStage => {
+    const rawSteps = stage.steps ?? stage.subtasks;
+    return {
+      title: stage.title ?? stage.chapter!,
+      ...(stage.id !== undefined && { id: stage.id }),
+      ...(stage.previousTitle !== undefined && { previousTitle: stage.previousTitle }),
+      ...(stage.note !== undefined && { note: stage.note }),
+      ...(rawSteps !== undefined && { steps: rawSteps.map((step) => {
+        if (typeof step === "string") return step;
+        return step.id || step.previousTitle ? {
+          title: step.title,
+          ...(step.id && { id: step.id }),
+          ...(step.previousTitle && { previousTitle: step.previousTitle }),
+        } : step.title;
+      }) }),
+    };
+  };
   return {
     course: parsed.data.course, exam: parsed.data.exam,
-    stages: parsed.data.stages.map((stage) => {
-      const rawSteps = stage.steps ?? stage.subtasks;
-      return {
-        title: stage.title ?? stage.chapter!,
-        ...(stage.id !== undefined && { id: stage.id }),
-        ...(stage.previousTitle !== undefined && { previousTitle: stage.previousTitle }),
-        ...(stage.note !== undefined && { note: stage.note }),
-        ...(rawSteps !== undefined && { steps: rawSteps.map((step) => {
-          if (typeof step === "string") return step;
-          return step.id || step.previousTitle ? {
-            title: step.title,
-            ...(step.id && { id: step.id }),
-            ...(step.previousTitle && { previousTitle: step.previousTitle }),
-          } : step.title;
-        }) }),
-      };
-    }),
+    stages: parsed.data.stages.map(normalize),
+    ...(parsed.data.groups && { groups: parsed.data.groups.map((group) => ({ ...group, stages: group.stages.map(normalize) })) }),
   };
 }

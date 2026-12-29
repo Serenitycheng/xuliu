@@ -75,3 +75,15 @@ test("today's learning subtasks keep their full accessible label with only the s
   assert.match(markup, /aria-label="线性代数 · 矩阵 · 阅读资料">阅读资料<\/button>/);
   assert.doesNotMatch(markup, />线性代数 · 矩阵 · 阅读资料<\/button>/);
 });
+
+test("grouped stages retain today's context and read-only controls stay hidden", () => {
+  const groups = [{ id: "parent", course: "线代", title: "第一轮" }, { id: "other", eventId: "exam", title: "其他考试" }];
+  const item = { id: "one", course: "线代", chapter: "矩阵", done: true, progress: 100, note: "", sources: [], steps: [step], poolGroupId: "parent" };
+  const props = { groups, items: [item], courseNames: ["线代"], today, readOnly: true, initialItemId: item.id,
+    isCourseVisible: () => true, onChange: noop, onCreate: noop, onMove: noop, onDelete: noop, onClose: noop };
+  const markup = renderToStaticMarkup(createElement(learning.CourseReviewPoolDialog, props));
+  assert.match(markup, /第一轮.*1\/1 阶段.*矩阵.*阅读资料/);
+  assert.doesNotMatch(markup, /其他考试|管理大阶段|＋ 大阶段|所属大阶段/);
+  const daily = renderToStaticMarkup(createElement(learning.ReviewPoolToday, { ...props, onOpenItem: noop }));
+  assert.match(daily, /线代 · 第一轮 · 矩阵 · 阅读资料/);
+});

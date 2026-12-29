@@ -13,7 +13,7 @@ export type ExamReviewEvent = {
 export type ExamReviewTask = {
   id: string; title: string; done: boolean; area: ExamReviewEvent["area"];
   source: string; today: boolean; elapsed: number;
-  examEventId?: string; examSelectedDate?: string; examArchived?: true; examSteps?: ReviewPoolStep[]; courseId?: string; mode?: "single" | "multi";
+  poolGroupId?: string; examEventId?: string; examSelectedDate?: string; examArchived?: true; examSteps?: ReviewPoolStep[]; courseId?: string; mode?: "single" | "multi";
   plannedDate?: string; completedDate?: string; showOnCalendar?: boolean;
 };
 
@@ -39,7 +39,7 @@ export function setExamReviewTaskSelected<T extends ExamReviewSelection>(task: T
   return task.examSelectedDate === date || hasExamReviewSteps(task) ? task : { ...task, examSelectedDate: date };
 }
 
-export function examReviewTodaySteps(tasks: Pick<ExamReviewTask, "id" | "title" | "examEventId" | "examArchived" | "examSteps">[], events: ExamReviewEvent[], date: string) {
+export function examReviewTodaySteps(tasks: Pick<ExamReviewTask, "id" | "title" | "poolGroupId" | "examEventId" | "examArchived" | "examSteps">[], events: ExamReviewEvent[], date: string) {
   const active = new Map(events.filter((event) => !event.done && isExamReviewEvent(event)).map((event) => [event.id, event]));
   return tasks.flatMap((task) => {
     const event = task.examEventId ? active.get(task.examEventId) : undefined;
