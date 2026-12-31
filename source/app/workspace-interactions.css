@@ -289,7 +289,7 @@
 @property --edge-depth { syntax: "<number>"; inherits: false; initial-value: 0; }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :root[data-background-gradient] .todayGrid .stack > .panel::before {
+  :root[data-finish="original"][data-background-gradient] .todayGrid .stack > .panel::before {
     content: "";
     position: absolute;
     inset: -1px;
@@ -314,7 +314,7 @@
     opacity: 0;
     transition: opacity 180ms ease;
   }
-  :root[data-background-gradient] .todayGrid .stack > .panel[data-lit]::before { opacity: min(92%, calc(var(--light-card) * 1.23)); }
+  :root[data-finish="original"][data-background-gradient] .todayGrid .stack > .panel[data-lit]::before { opacity: min(92%, calc(var(--light-card) * 1.23)); }
 }
 
 /* Mounted overlays never delay dismissal or focus restoration. */

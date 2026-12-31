@@ -28,7 +28,7 @@ export function usePanelLight() {
     const grid = gridRef.current;
     if (!grid) return;
     const root = document.documentElement;
-    const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+    const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none)");
     const traces = new WeakMap<HTMLElement, Trace>();
     let panel: HTMLElement | null = null;
     let frame = 0, x = 0, y = 0, dirty = false;
@@ -47,11 +47,22 @@ export function usePanelLight() {
     const draw = (time: number) => {
       frame = 0;
       if (!panel?.isConnected || !root.hasAttribute("data-background-gradient")) return stop();
+      if (!dirty && root.dataset.finish === "air") return stop();
       let trace = traces.get(panel);
       if (dirty) {
         dirty = false;
         const rect = panel.getBoundingClientRect();
-        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom || !rect.height) return stop();
+        if (x < rect.left || x > rect.right || y < rect.top || y > rect.bottom || !rect.height || !rect.width) return stop();
+        // Air crossfades two stationary reflections. Vertical movement through
+        // the list should never move a spot or leave a trail under the cursor.
+        if (root.dataset.finish === "air") {
+          const balance = Math.round(100 * (x - rect.left) / rect.width) / 100;
+          if (panel.style.getPropertyValue("--light-balance") !== String(balance)) {
+            panel.style.setProperty("--light-balance", String(balance));
+          }
+          if (!panel.hasAttribute("data-lit")) panel.setAttribute("data-lit", "");
+          return;
+        }
         const targetX = x - rect.left, targetY = y - rect.top;
         const entering = !panel.hasAttribute("data-lit");
         if (!trace || (entering && Number(getComputedStyle(panel, "::before").opacity) === 0)) {
@@ -98,7 +109,7 @@ export function usePanelLight() {
     // Recheck the live target so the user doesn't have to move a second time.
     const refresh = () => highlight(grid.querySelector<HTMLElement>(".stack > .panel:hover"));
     const preferences = new MutationObserver(refresh);
-    preferences.observe(root, { attributes: true, attributeFilter: ["data-background-gradient"] });
+    preferences.observe(root, { attributes: true, attributeFilter: ["data-background-gradient", "data-finish"] });
     grid.addEventListener("pointermove", follow);
     grid.addEventListener("pointerleave", leave);
     grid.addEventListener("pointercancel", stop);

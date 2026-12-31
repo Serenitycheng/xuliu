@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ReminderSoundPlayer } from "@/lib/reminder-alerts";
 import { pomodoroElapsed, pomodoroStorageKey, restorePomodoroSession, type PomodoroSession } from "@/lib/pomodoro";
 import type { FocusSettings } from "@/lib/task-time";
+import { useAppearance } from "./BackgroundAppearance";
 import "./FocusTimer.css";
 
 const clock = (seconds: number) => String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
@@ -93,10 +94,13 @@ const currents = Array.from({ length: 16 }, (_, i) => (
 ));
 
 function useTimerArtwork() {
+  const { finish } = useAppearance();
   const panel = useRef<HTMLElement>(null);
   const wave = useRef<SVGSVGElement>(null);
   const light = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    // Air uses the same panel-wide reflection as other cards.
+    if (finish !== "original") return;
     const area = panel.current, lines = wave.current, glow = light.current;
     if (!area || !lines || !glow) return;
     const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
@@ -137,7 +141,7 @@ function useTimerArtwork() {
       motion.removeEventListener("change", reset);
       reset();
     };
-  }, []);
+  }, [finish]);
   return { panel, wave, light };
 }
 

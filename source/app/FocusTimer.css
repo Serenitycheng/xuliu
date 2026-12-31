@@ -76,6 +76,6 @@
   :root .shell .panel.pomodoroPanel .softButton:enabled:hover { background: var(--accent-wash); }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .pomodoroPanel:hover .timerLight { opacity: var(--light-card); }
+  :root[data-finish="original"] .pomodoroPanel:hover .timerLight { opacity: var(--light-card); }
   .pomodoroPanel[data-running="false"]:hover .timerScene svg { opacity: .32; }
 }
