@@ -16,7 +16,7 @@
   inset: 0;
   pointer-events: none;
   border-radius: 11px;
-  background: linear-gradient(105deg, color-mix(in srgb, var(--paper) 78%, transparent), var(--wash));
+  background: var(--wash);
   box-shadow: inset 0 0 0 1px var(--wash);
   opacity: 0;
   transition: transform 180ms var(--ease-out), opacity 125ms ease;
@@ -121,7 +121,7 @@
 .shell :is(.primaryButton, .softButton, .quickPostponeButton, .cancelTodayButton, .scopeTabs button, .taskMoreActions > summary, .appearanceMenuButton) {
   transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
 }
-.shell :is(.entityCard, .folderCard, .researchCard, .recipeCard, .reviewPoolEntry, .todayGrid .panel) {
+.shell :is(.entityCard, .folderCard, .researchCard, .recipeCard, .reviewPoolEntry) {
   transition: border-color 180ms ease, box-shadow 180ms ease, transform 200ms var(--ease-out);
 }
 .reviewPoolEntryArrow { transition: transform 180ms var(--ease-out); }
@@ -129,6 +129,7 @@
 .shell :is(.cardOpen, .folderOpen):focus-visible { outline-offset: -4px; border-radius: inherit; }
 
 @media (hover: hover) and (pointer: fine) {
+  .shell .todayGrid > .stack > .panel { transition: background-color 125ms ease, box-shadow 150ms ease; }
   .shell .checkButton:enabled:is([aria-pressed="false"], [aria-checked="false"]):hover::after { opacity: .46; }
   .shell :is(.taskRow, .overviewRow, .habitRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary, .poolCourseHeader):hover {
     background-color: var(--row-wash);
@@ -260,46 +261,7 @@
     background: color-mix(in srgb, var(--appearance-danger) 10%, transparent);
   }
   .shell .todayGrid .taskRow:not(.done) > .checkButton:enabled:hover { border-color: var(--action-ink); }
-  .shell .todayGrid .taskRow:hover:not(:has(:focus-visible)) { background: transparent; }
-  .shell .todayGrid .taskRow:has(.checkButton:enabled:hover) {
-    background: linear-gradient(90deg, var(--row-wash), transparent 56%);
-  }
 }
-/* Isolate the moving coordinates from the task list. Only the reflection
-   inherits them, and the rim stays brighter than the frost inside the pane. */
-@property --edge-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --edge-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
-@property --edge-depth { syntax: "<number>"; inherits: false; initial-value: 0; }
-
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :root[data-finish="original"][data-background-gradient] .todayGrid .stack > .panel::before {
-    content: "";
-    position: absolute;
-    inset: -1px;
-    padding: 1px;
-    border-radius: inherit;
-    pointer-events: none;
-    --edge-x: inherit;
-    --edge-y: inherit;
-    --edge-depth: inherit;
-    --trace: color-mix(in srgb, var(--action-ink) 30%, var(--appearance-flare));
-    --bottom: calc(var(--edge-depth) * 100%);
-    --top-glint: color-mix(in srgb, transparent var(--bottom), var(--trace));
-    --bottom-glint: color-mix(in srgb, var(--trace) var(--bottom), transparent);
-    background:
-      radial-gradient(ellipse 118px 29px at var(--edge-x) 0%, var(--top-glint), transparent),
-      radial-gradient(ellipse 118px 29px at var(--edge-x) 100%, var(--bottom-glint), transparent),
-      radial-gradient(ellipse 232px 145px at var(--edge-x) var(--edge-y), var(--trace), transparent),
-      radial-gradient(ellipse 33% 53% at var(--edge-x) 0%, var(--top-glint), transparent),
-      radial-gradient(ellipse 33% 53% at var(--edge-x) 100%, var(--bottom-glint), transparent);
-    mask: linear-gradient(#000c, #000000ef 15px, #000000f6 70px, #000000f6 calc(100% - 70px), #000000ef calc(100% - 15px), #000c) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
-    opacity: 0;
-    transition: opacity 180ms ease;
-  }
-  :root[data-finish="original"][data-background-gradient] .todayGrid .stack > .panel[data-lit]::before { opacity: min(92%, calc(var(--light-card) * 1.23)); }
-}
-
 /* Mounted overlays never delay dismissal or focus restoration. */
 .shell :is(.taskMoreActions[open] > div, .poolActionList, .appearanceMenuPanel) {
   transform-origin: top right;

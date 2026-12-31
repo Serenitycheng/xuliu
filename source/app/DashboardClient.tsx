@@ -4,7 +4,6 @@ import Image from "next/image";
 import DailyYiyan from "./DailyYiyan";
 import { useClassicFallback } from "./BackgroundAppearance";
 import { AppearanceMenu, AppearanceSwitch } from "./ThemePicker";
-import { usePanelLight } from "./usePanelLight";
 import { WorkspaceLight } from "./WorkspaceLight";
 import { WorkAdvanceButton, WorkAdvanceDialog, WorkProgressBadge } from "./WorkAdvance";
 import { ExamReviewPoolDialog, ExamReviewPoolEntry, ExamReviewToday } from "./ExamReviewPool";
@@ -1112,7 +1111,6 @@ function TodayEmpty({ kind, children }: { kind: "event" | "task" | "habit"; chil
 
 function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceControls, reviewToday, reviewCounts, data, setData, tasks, milestones, daily, updateDaily, focusPanel, resetStudyPlan, openWork, requestDelete, postponeWork, advanceWork, cancelToday, access, readOnly, setPopup, setDialog }: { onOpenIdeas: () => void; onOpenReviewPool?: () => void; onOpenExamPool: () => void; appearanceControls: React.ReactNode; reviewToday: React.ReactNode; reviewCounts: ReturnType<typeof reviewPoolTodayCounts>; data: AppState; setData: React.Dispatch<React.SetStateAction<AppState>>; tasks: TaskItem[]; milestones: Milestone[]; daily: AppState["daily"][string]; updateDaily: (field: keyof AppState["daily"][string], value: string) => void; focusPanel: React.ReactNode; resetStudyPlan: () => void; openWork: (target: WorkTarget) => void; requestDelete: (target: WorkTarget, title: string) => void; postponeWork: (target: WorkTarget, days?: number) => void; advanceWork: (target: WorkTarget) => void; cancelToday: (target: WorkTarget) => void; access: EditorAccess; readOnly: boolean; setPopup: (value: PopupState) => void; setDialog: (value: DialogConfig) => void }) {
   const today = dateKey();
-  const gridRef = usePanelLight();
   const [deferringNode, setDeferringNode] = useState<ReviewStudyDraft | null>(null);
   const [creatingTask, setCreatingTask] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -1205,7 +1203,7 @@ function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceCo
     {editingTask && <TaskSettingsDialog task={editingTask} access={access} tasks={data.tasks} milestones={data.milestones} courses={data.courses} learning={data.learning} onClose={() => setEditingTask(null)} onSave={(task) => { setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === task.id ? preserveTaskContent(item, task) : item) })); setEditingTask(null); }} onOpenDetail={() => { const id = editingTask.id; setEditingTask(null); openWork({ kind: "task", id }); }} />}
     {creatingEvent && <CourseEventDialog courses={data.courses} readOnly={readOnly} onClose={() => setCreatingEvent(false)} onSave={(node) => { setData((current) => ({ ...current, milestones: [...current.milestones, node] })); setCreatingEvent(false); }} />}
     {editingNode && <MilestoneSettingsDialog courses={data.courses} node={editingNode} onClose={() => setEditingNode(null)} onSave={(node) => { setData((current) => ({ ...current, milestones: current.milestones.map((item) => item.id === node.id ? node : item) })); setEditingNode(null); }} onSaveToReviewPool={(node) => { setEditingNode(null); setDeferringNode({ node, edited: true }); }} onOpenDetail={() => { const id = editingNode.id; setEditingNode(null); openWork({ kind: "milestone", id }); }} />}
-    <div className="todayGrid" ref={gridRef}><div className="stack">
+    <div className="todayGrid"><div className="stack">
       {taskGroups.map((group) => <Fragment key={group.id}><section className="panel taskPanel todayCategoryPanel">
         <PanelTitle title={group.title} action={group.id === "single" ? <>{onOpenReviewPool && <button type="button" className="todayReviewPoolButton" disabled={readOnly} aria-haspopup="dialog" onClick={onOpenReviewPool} aria-label="打开知识学习池">知识学习池</button>}<button type="button" className="todayReviewPoolButton" disabled={readOnly} aria-haspopup="dialog" onClick={onOpenExamPool} aria-label="打开考试池">考试池</button></> : undefined} meta={(group.entries.filter((entry) => entry.item.done).length + (group.id === "single" ? completedReviews : 0)) + " / " + (group.entries.length + (group.id === "single" ? selectedReviewCount : 0))} />
         <div className={"taskList " + (group.id === "single" ? "groupedTaskList" : "")}>{group.id === "single" ? shortTaskSections.map((section) => <div className="todayTaskSubgroup" key={section.id}>
