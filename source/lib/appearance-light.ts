@@ -3,7 +3,7 @@ import { normalizeSavedColor } from "./saved-colors.ts";
 
 export type ColorPair = { themeColor: string; background: BackgroundPreference };
 export type Variation = "fixed" | "wander" | "daylight";
-export type Appearance = ColorPair & { gradient: boolean; intensity: number; variation: Variation };
+export type Appearance = ColorPair & { gradient: boolean; intensity: number; variation: Variation; brightnessSource?: string };
 export const interfaceColorKey = "xuliu-interface-color";
 export const designModeKey = "xuliu-design-mode-v2";
 export const defaultAppearance: Appearance = {

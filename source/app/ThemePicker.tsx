@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppearance } from "./BackgroundAppearance";
 import { backgroundColor, backgroundColorsStorageKey, loadSavedBackgroundColors, normalizeBackground } from "@/lib/background-appearance";
+import { airBackgroundLabels, airBackgrounds, airInspiration, airPalettes, atBrightness, brightness, brightnessLabel, nextAirBackground } from "@/lib/air-palettes";
 import { customPair, defaultAppearance, inspiration, localDay, matchingBackgrounds, nextBackground, phaseName, roam, type Appearance, type ColorPair, type Variation } from "@/lib/appearance-light";
 import { appearancePresetKey, appearancePresetMatches, appearancePresetsStorageKey, normalizeAppearancePresets, renameAppearancePreset, saveAppearancePreset, type AppearancePreset } from "@/lib/appearance-presets";
 import { backgroundColorNamesKey, normalizeColorCode, normalizeSavedColors, recentBackgroundColorsKey, themeColorNamesKey } from "@/lib/saved-colors";
@@ -23,7 +24,7 @@ const palettes = [
   { label: "夜航", pair: customPair("#9bc5eb", "#1c2736") },
 ];
 
-const airPalettes = [
+const previousPalettes = [
   ...palettes.slice(0, 3),
   { label: "冰川夜色", pair: customPair("#8dbccb", "#111d26") },
   { label: "珠光贝母", pair: customPair("#d0d9d5", "#19262d") },
@@ -199,6 +200,27 @@ function LocalSky({ now }: { now: Date }) {
   </div>;
 }
 
+function BrightnessSlider({ source, color, onChange }: {
+  source: string; color: string; onChange: (color: string, first: boolean) => void;
+}) {
+  const dragging = useRef(false);
+  const value = brightness(color);
+  const label = brightnessLabel(value);
+  const ramp = [0, 20, 40, 60, 80, 100].map(step => atBrightness(source, step)).join(", ");
+  const finish = () => { dragging.current = false; };
+  return <label className="paletteRow brightnessControl">
+    <span>整体明暗</span>
+    <input type="range" min="0" max="100" value={value} aria-label="整体明暗" aria-valuetext={label + " " + value + "%"}
+      style={{ "--brightness-ramp": "linear-gradient(90deg, " + ramp + ")", "--picked-color": color } as React.CSSProperties}
+      onPointerDown={finish} onPointerUp={finish} onPointerCancel={finish} onBlur={finish} onKeyUp={finish}
+      onChange={event => {
+        onChange(atBrightness(source, event.currentTarget.valueAsNumber), !dragging.current);
+        dragging.current = true;
+      }} />
+    <output>{label} {value}%</output>
+  </label>;
+}
+
 function PaletteStrip({ settings, now, onSelect }: { settings: Appearance; now: Date; onSelect: (pair: ColorPair) => void }) {
   const { finish } = useAppearance();
   const wander = settings.variation === "wander";
@@ -207,11 +229,22 @@ function PaletteStrip({ settings, now, onSelect }: { settings: Appearance; now: 
   const options = wander ? ["周一", "周二", "周三", "周四", "周五", "周六", "周日"].map((name, index) => ({
     label: index === weekday ? "今天" : name, pair: roam(settings, today + index - weekday),
   })) : finish === "air" ? airPalettes : palettes;
-  return <div className={finish === "air" && !wander ? "paletteStrip airPalettes" : "paletteStrip"} role="group" aria-label={wander ? "选择本周配色并固定" : "配色灵感"}>
-    {options.map(({ label, pair }, index) => <button key={label} type="button" title={wander ? "固定" + label + "的配色" : label}
-      aria-label={wander ? "固定" + label + "的配色" : label} aria-pressed={wander ? index === weekday : identity(settings) === identity(pair)}
-      onClick={() => onSelect(pair)}><PairDots pair={pair} />{label}</button>)}
-  </div>;
+  const air = finish === "air" && !wander;
+  function strip(items: typeof palettes, group: string) {
+    return <div className={air ? "paletteStrip airPalettes" : "paletteStrip"} role="group" aria-label={group}>
+      {items.map(({ label, pair }, index) => <button key={label} type="button" title={wander ? "固定" + label + "的配色" : label}
+        aria-label={wander ? "固定" + label + "的配色" : label} aria-pressed={wander ? index === weekday : identity(settings) === identity(pair)}
+        onClick={() => onSelect(pair)}><PairDots pair={pair} />{label}</button>)}
+    </div>;
+  }
+  const classic = air && previousPalettes.find(item => identity(settings) === identity(item.pair));
+  return <>
+    {strip(options, wander ? "选择本周配色并固定" : "配色灵感")}
+    {air && <details className="previousPalettes">
+      <summary>经典配色{classic ? " · " + classic.label : ""}</summary>
+      {strip(previousPalettes, "经典配色")}
+    </details>}
+  </>;
 }
 
 function Options<T extends string>({ label, options, value, onChange }: {
@@ -239,7 +272,11 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
   const [history, setHistory] = useState<Appearance[]>([]);
   const sequence = useRef(0);
   const bg = backgroundColor(background);
-  const suggestions = matchingBackgrounds(themeColor);
+  const air = finish === "air";
+  const suggestions = air ? airBackgrounds(themeColor) : matchingBackgrounds(themeColor);
+  const labels = air ? airBackgroundLabels : backgrounds;
+  const shuffleStep = useRef(0);
+  const brightnessStart = useRef({ color: "", recent: [] as string[] });
   const wander = variation === "wander";
   const current = wander ? roam(settings, localDay(now)) : settings;
   const favorite = combinations.find(p => identity(p) === identity(current));
@@ -257,6 +294,7 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
 
   function update(next: Partial<Appearance>, remember = false) {
     const value = { ...settings, ...next };
+    if (next.background && !next.brightnessSource) delete value.brightnessSource;
     if (remember && (identity(value) !== identity(settings) || value.variation !== variation)) {
       setHistory(items => [...items.slice(-19), settings]);
     }
@@ -269,7 +307,11 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
         [recentBackgroundColorsKey, bg, backgroundColor(value.background)],
       ]) {
         if (previous === selected) continue;
-        const recent = [...new Set([selected, previous, ...readColors(key)])].slice(0, 4);
+        // A drag counts as one choice, even though the page updates live.
+        const slider = key === recentBackgroundColorsKey && next.brightnessSource && !next.themeColor;
+        if (slider && remember) brightnessStart.current = { color: previous, recent: readColors(key) };
+        const before = slider ? brightnessStart.current : { color: previous, recent: readColors(key) };
+        const recent = [...new Set([selected, before.color, ...before.recent])].slice(0, 4);
         localStorage.setItem(key, JSON.stringify(recent));
       }
     } catch { setMessage("已应用，最近使用的颜色暂时无法保存"); }
@@ -279,6 +321,10 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
   }
   function another() {
     if (!sequence.current) sequence.current = Math.floor(Math.random() * 10000);
+    if (air) {
+      applyPair(airInspiration(++sequence.current, shuffleStep.current++));
+      return;
+    }
     let next = inspiration(++sequence.current, settings);
     if (identity(next) === identity(settings)) next = inspiration(++sequence.current, settings);
     applyPair(next);
@@ -320,10 +366,13 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
     <div className="paletteRow suggestedRow">
       <span>推荐背景</span>
       <div className="suggestedTones">{suggestions.map((color, i) => <button key={i} type="button"
-        aria-pressed={color === bg} title={color} aria-label={"使用" + backgrounds[i] + "背景 " + color} onClick={() => selectBg(color)}><i style={{ backgroundColor: color }} /></button>)}</div>
+        aria-pressed={color === bg} title={labels[i] + " " + color} aria-label={"使用" + labels[i] + "背景 " + color} onClick={() => selectBg(color)}><i style={{ backgroundColor: color }} /></button>)}</div>
     </div>
+    {air && <BrightnessSlider source={settings.brightnessSource ?? bg} color={bg} onChange={(color, first) =>
+      update({ background: { mode: "custom", color }, brightnessSource: settings.brightnessSource ?? bg }, first)
+    } />}
     <div className="paletteActions">
-      <button type="button" className="paletteAction autoMatch" onClick={() => selectBg(nextBackground(themeColor, bg))}>
+      <button type="button" className="paletteAction autoMatch" onClick={() => selectBg(air ? nextAirBackground(themeColor, bg) : nextBackground(themeColor, bg))}>
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m3 18 11-11 3 3L6 21zM5 4v6M2 7h6m10-5v4m-2-2h4m-2 10v7m-3.5-3.5h7" /></svg>自动搭配
       </button>
       <button type="button" className="paletteAction" onClick={another}>
@@ -334,7 +383,7 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
           const last = history.at(-1);
           if (!last) return;
           setHistory(items => items.slice(0, -1));
-          update({ themeColor: last.themeColor, background: last.background, variation: last.variation });
+          update({ themeColor: last.themeColor, background: last.background, brightnessSource: last.brightnessSource, variation: last.variation });
         }}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h11a5.5 5.5 0 0 1 0 11h-2M8 4 3 9l5 5"/></svg></button>
     </div>
     {message && <p className="appearanceStatus" role="status">{message}</p>}
@@ -350,7 +399,7 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
     </section>
     <section className="paletteSection">
       <Options label="背景效果" value={gradient ? "gradient" : "solid"} options={[["solid", "纯色"], ["gradient", "渐变"]]} onChange={effect => update({ gradient: effect === "gradient" })} />
-      <label className="paletteRow paletteStrength"><span>色彩浓度</span><input type="range" min={0} max={100} value={intensity} disabled={!gradient} aria-label="色彩浓度" aria-valuetext={intensity + "%"} onChange={e => update({ intensity: e.currentTarget.valueAsNumber })} /><output>{gradient ? intensity + "%" : "—"}</output></label>
+      <label className="paletteRow paletteStrength"><span>{air ? "渐变浓度" : "色彩浓度"}</span><input type="range" min={0} max={100} value={intensity} disabled={!gradient} aria-label={air ? "渐变浓度" : "色彩浓度"} aria-valuetext={intensity + "%"} onChange={e => update({ intensity: e.currentTarget.valueAsNumber })} /><output>{gradient ? intensity + "%" : "—"}</output></label>
       <Options label="界面风格" value={designMode} options={[["classic", "经典"], ["paper", "纸页"]]} onChange={onDesignChange} />
     </section>
     <section className="paletteSection">

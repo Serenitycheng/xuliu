@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { atBrightness, brightness } from "@/lib/air-palettes";
 import { airScene } from "@/lib/air-appearance";
 import { backgroundStorageKey } from "@/lib/background-appearance";
 import { appearanceScene, backgroundSettings, defaultAppearance, designModeKey, interfaceColorKey, localDay, normalizeAppearance, type Appearance } from "@/lib/appearance-light";
@@ -37,14 +38,22 @@ function readAppearance(classicFallback: string) {
 function readAirSettings(original: Appearance): Appearance {
   try {
     const raw = JSON.parse(localStorage.getItem(airKey) ?? "null");
-    if (raw && normalizeSavedColor(raw.themeColor)) return normalizeAppearance(raw, raw.themeColor);
+    if (raw && normalizeSavedColor(raw.themeColor)) {
+      const settings = normalizeAppearance(raw, raw.themeColor);
+      const source = normalizeSavedColor(raw.brightnessSource);
+      const { mode, color } = settings.background;
+      if (source && mode === "custom" && atBrightness(source, brightness(color)) === color) {
+        settings.brightnessSource = source;
+      }
+      return settings;
+    }
     if (!localStorage.getItem(backgroundStorageKey)) return { ...original, intensity: 72 };
   } catch { /* Fall back to the previous palette without modifying it. */ }
   return original;
 }
 
 function saveAirSettings(value: Appearance) {
-  localStorage.setItem(airKey, JSON.stringify({ ...backgroundSettings(value), themeColor: value.themeColor }));
+  localStorage.setItem(airKey, JSON.stringify({ ...backgroundSettings(value), themeColor: value.themeColor, brightnessSource: value.brightnessSource }));
 }
 
 function applyAppearance(settings: Appearance, now: Date, finish: Finish) {

@@ -31,24 +31,6 @@
   transition: opacity 200ms ease;
 }
 .pomodoroPanel[data-running="true"] .timerScene::before { opacity: calc(var(--light-card) * .29); }
-.timerScene svg {
-  position: absolute;
-  inset: 0 -6% auto;
-  width: 112%;
-  height: 192px;
-  color: var(--action-ink);
-  opacity: .19;
-  mask-image: linear-gradient(90deg, #000, #0001 40%, #0001 58%, #000);
-  transition: opacity 200ms ease;
-}
-.timerLight {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  background: radial-gradient(ellipse 42% 50%, color-mix(in srgb,var(--appearance-flare) 23%,transparent), transparent);
-  transition: opacity 200ms ease;
-}
-.pomodoroPanel[data-running="true"] .timerScene svg { opacity: .45; }
 .shell .pomodoroPanel .timerValue {
   color: color-mix(in srgb, var(--action-ink) 46%, var(--muted));
   letter-spacing: -.035em;
@@ -74,8 +56,4 @@
   :root[data-background] .shell .panel.pomodoroPanel[data-running="false"] .primaryButton:enabled:hover { color: var(--on-accent); background: var(--accent); }
   .shell .panel.pomodoroPanel .primaryButton:enabled:hover { box-shadow: 0 3px 12px color-mix(in srgb,var(--accent) 22%,transparent); }
   :root .shell .panel.pomodoroPanel .softButton:enabled:hover { background: var(--accent-wash); }
-}
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  :root[data-finish="original"] .pomodoroPanel:hover .timerLight { opacity: var(--light-card); }
-  .pomodoroPanel[data-running="false"]:hover .timerScene svg { opacity: .32; }
 }

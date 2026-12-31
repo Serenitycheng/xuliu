@@ -37,7 +37,7 @@
 :root[data-background] .shell .appearanceMenuButton { background: color-mix(in srgb, var(--paper) max(84%, var(--light-rail)), transparent); }
 :root[data-background] .shell .sidebarQuote { border-color: var(--light-rim); background: color-mix(in srgb, var(--paper) 79%, transparent); box-shadow: 0 3px 12px color-mix(in srgb, var(--appearance-shadow) 5%, transparent); }
 :root[data-background] .shell .sidebarQuote::before { opacity: .6; }
-:root[data-background] .shell :is(.primaryButton, .navButton.active > span, .brandMark, .scopeTabs button.active) { color: var(--on-accent); }
+:root[data-background] .shell :is(.primaryButton, .navButton.active > span, .scopeTabs button.active) { color: var(--on-accent); }
 
 .workspaceLight { display: none; }
 :root[data-background-gradient]:where([data-finish="original"]) .shell .main { background: transparent; }

@@ -5,11 +5,9 @@ import sharp from "sharp";
 
 const asset = (path) => new URL("../" + path, import.meta.url);
 const master = await readFile(asset("public/icons/xuliu.svg"), "utf8");
-const square = master.replace(/<path id="tile" [^>]+\/>/, '<path id="tile" d="M-4-4H260V260H-4Z"/>');
-const maskable = square.replace('<g id="mark"', '<g id="mark" transform="translate(128 128) scale(.77) translate(-128 -128)"');
-// Pixel-aligned strokes keep the three horizontal strokes apart at 16 px.
-const small = master.replace(/<g id="mark"[^]*?<\/g>/, '<path fill="white" d="M105 29Q144 29 144 56H122ZM64 64H208V80H82V113Q82 183 33 213L28 207Q64 166 64 107ZM96 96H192V107L153 130L161 146L144 151L111 117L141 120L157 111H96ZM88 144H216V154L178 185L191 160H160V189Q160 236 92 198L93 193Q139 204 139 184V160H88Z"/>');
-if (master === square || square === maskable || master === small) throw new Error("Missing tile or mark in xuliu.svg");
+const square = master.replace(/<path id="tile" [^>]+\/>/, '<path id="tile" fill="url(#milk)" d="M-4-4H260V260H-4Z"/>');
+const maskable = square.replace('<g id="mark"', '<g id="mark" transform="translate(128 128) scale(.90) translate(-128 -128)"');
+if (master === square || square === maskable) throw new Error("Missing tile or mark in xuliu.svg");
 
 const png = (svg, size) => sharp(Buffer.from(svg), { density: 144 })
   .resize(size, size)
@@ -17,11 +15,11 @@ const png = (svg, size) => sharp(Buffer.from(svg), { density: 144 })
   .png({ compressionLevel: 9 })
   .toBuffer();
 
-// Chrome compares the URLs in the manifest. Bump v1 there and here when replacing the art.
+// Chrome compares the URLs in the manifest. Bump the version there and here when replacing the art.
 for (const size of [192, 512]) {
-  await writeFile(asset("public/icons/xuliu-v1-" + size + ".png"), await png(master, size));
+  await writeFile(asset("public/icons/xuliu-v2-" + size + ".png"), await png(master, size));
 }
-await writeFile(asset("public/icons/xuliu-v1-maskable.png"), await png(maskable, 512));
+await writeFile(asset("public/icons/xuliu-v2-maskable.png"), await png(maskable, 512));
 await writeFile(asset("app/apple-icon.png"), await png(square, 180));
 
 // ICO directory followed by one PNG per size. The byte value 0 means 256 px.
@@ -32,7 +30,7 @@ directory.writeUInt16LE(sizes.length, 4);
 const frames = [];
 let offset = directory.length;
 for (const [index, size] of sizes.entries()) {
-  const frame = await png(size === 16 ? small : master, size);
+  const frame = await png(master, size);
   const entry = 6 + 16 * index;
   directory[entry] = directory[entry + 1] = size === 256 ? 0 : size;
   directory.writeUInt16LE(1, entry + 4);

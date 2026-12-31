@@ -126,26 +126,10 @@
 }
 .reviewPoolEntryArrow { transition: transform 180ms var(--ease-out); }
 
-/* A printed contour at the card corner echoes the timer, clear of the title. */
-.shell :is(.courseCard, .researchCard, .folderCard, .recipeCard)::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  right: -22px;
-  bottom: -22px;
-  width: min(76%, 260px);
-  height: 125px;
-  color: var(--action-ink);
-  background: repeating-radial-gradient(ellipse 104% 100% at 94% 108%, transparent 0 6px, currentColor 6.6px 7.1px, transparent 7.7px 9px);
-  mask-image: radial-gradient(ellipse 90% 90% at 83% 90%, #000, transparent);
-  opacity: .13;
-  transition: transform 250ms var(--ease-out), opacity 180ms ease;
-}
 .shell :is(.cardOpen, .folderOpen):focus-visible { outline-offset: -4px; border-radius: inherit; }
 
 @media (hover: hover) and (pointer: fine) {
   .shell .checkButton:enabled:is([aria-pressed="false"], [aria-checked="false"]):hover::after { opacity: .46; }
-  .shell :is(.courseCard, .researchCard, .folderCard, .recipeCard):hover::after { opacity: .28; }
   .shell :is(.taskRow, .overviewRow, .habitRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary, .poolCourseHeader):hover {
     background-color: var(--row-wash);
   }
@@ -179,7 +163,6 @@
   .shell :is(.primaryButton, .softButton, .quickPostponeButton, .cancelTodayButton):enabled:hover { transform: translateY(-1px); }
   .shell :is(.entityCard, .researchCard, .folderCard, .recipeCard):has(:is(.cardOpen, .folderOpen):hover),
   .shell .reviewPoolEntry:enabled:hover { transform: translateY(-2px); }
-  .shell :is(.courseCard, .researchCard, .folderCard, .recipeCard):hover::after { transform: translate(-10px, -8px) rotate(-4deg); }
   .reviewPoolEntry:hover .reviewPoolEntryArrow { transform: translate(2px, -2px); }
 }
 @media (prefers-reduced-motion: no-preference) {

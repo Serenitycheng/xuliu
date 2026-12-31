@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ReminderSoundPlayer } from "@/lib/reminder-alerts";
 import { pomodoroElapsed, pomodoroStorageKey, restorePomodoroSession, type PomodoroSession } from "@/lib/pomodoro";
 import type { FocusSettings } from "@/lib/task-time";
-import { useAppearance } from "./BackgroundAppearance";
 import "./FocusTimer.css";
 
 const clock = (seconds: number) => String(Math.floor(seconds / 60)).padStart(2, "0") + ":" + String(seconds % 60).padStart(2, "0");
@@ -88,70 +87,9 @@ export function usePomodoroTimer({ scope, enabled, preview, settings }: { scope:
 }
 export type PomodoroController = ReturnType<typeof usePomodoroTimer>;
 
-// One static set of contours, independent of the one-second timer updates.
-const currents = Array.from({ length: 16 }, (_, i) => (
-  <path key={i} d={`M-8 ${50 + i * 6} C92 ${42 - i * 2}, 118 ${166 + i * 2}, 230 ${153 + i * 1.5} S352 ${40 + i * 6}, 446 ${69 - i * 2}`} />
-));
-
-function useTimerArtwork() {
-  const { finish } = useAppearance();
-  const panel = useRef<HTMLElement>(null);
-  const wave = useRef<SVGSVGElement>(null);
-  const light = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    // Air uses the same panel-wide reflection as other cards.
-    if (finish !== "original") return;
-    const area = panel.current, lines = wave.current, glow = light.current;
-    if (!area || !lines || !glow) return;
-    const motion = matchMedia("(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
-    let frame = 0, previous = 0;
-    let x = 0, y = 0, vx = 0, vy = 0, targetX = 0, targetY = 0;
-
-    // A damped spring keeps its velocity on reversals. Stop requesting frames at rest.
-    const draw = (now: number) => {
-      const dt = Math.max(0, Math.min((now - previous) / 1000, .032));
-      previous = now;
-      vx += ((targetX - x) * 100 - vx * 10) * dt;
-      vy += ((targetY - y) * 100 - vy * 10) * dt;
-      x += vx * dt;
-      y += vy * dt;
-      const moving = Math.hypot(targetX - x, targetY - y, vx, vy) > .1;
-      if (!moving) { x = targetX; y = targetY; vx = vy = 0; }
-      lines.style.transform = `translate(${x * -.08}px, ${y * -.07}px)`;
-      glow.style.transform = `translate(${x * .82}px, ${y * .65}px)`;
-      frame = moving ? requestAnimationFrame(draw) : 0;
-    };
-    const follow = (event: PointerEvent) => {
-      if (!motion.matches || event.pointerType === "touch") return;
-      const bounds = area.getBoundingClientRect();
-      targetX = event.type === "pointermove" ? event.clientX - bounds.left - bounds.width / 2 : 0;
-      targetY = event.type === "pointermove" ? event.clientY - bounds.top - bounds.height / 2 : 0;
-      if (!frame) { previous = performance.now(); frame = requestAnimationFrame(draw); }
-    };
-    const reset = () => {
-      cancelAnimationFrame(frame);
-      frame = x = y = vx = vy = targetX = targetY = 0;
-      lines.style.transform = glow.style.transform = "";
-    };
-    const events = ["pointermove", "pointerleave", "pointercancel"] as const;
-    events.forEach(event => area.addEventListener(event, follow));
-    motion.addEventListener("change", reset);
-    return () => {
-      events.forEach(event => area.removeEventListener(event, follow));
-      motion.removeEventListener("change", reset);
-      reset();
-    };
-  }, [finish]);
-  return { panel, wave, light };
-}
-
 export default function FocusTimer({ controller: c, onSettings }: { controller: PomodoroController; onSettings: (value: FocusSettings) => void }) {
-  const { panel, wave, light } = useTimerArtwork();
-  return <section ref={panel} className="panel focusPanel pomodoroPanel" aria-label="番茄钟" data-running={c.running}>
-    <div className="timerScene" aria-hidden="true">
-      <div ref={light} className="timerLight" />
-      <svg ref={wave} viewBox="0 0 440 200" preserveAspectRatio="none" fill="none" stroke="currentColor" strokeWidth=".85">{currents}</svg>
-    </div>
+  return <section className="panel focusPanel pomodoroPanel" aria-label="番茄钟" data-running={c.running}>
+    <div className="timerScene" aria-hidden="true" />
     <h2>番茄钟</h2>
     <div className="timerValue" role="timer" aria-label="番茄钟剩余时间">{clock(c.seconds)}</div>
     <div className="timerActions"><button type="button" className="primaryButton" disabled={!c.enabled} onClick={() => c.running ? c.pause() : c.start()}>{c.running ? "暂停" : c.finished ? "再来一轮" : c.session ? "继续" : "开始"}</button><button type="button" className="softButton" disabled={!c.enabled || !c.session} onClick={c.reset}>重置</button></div>

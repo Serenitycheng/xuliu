@@ -33,10 +33,31 @@ export function airScene(settings: Appearance, date: Date) {
   const minute = live ? date.getHours() * 60 + date.getMinutes() : 720;
   const [x, power, warm, cool, low] = live ? atmosphere(minute) : [.20, 1, .08, .10, .26];
   const base = backgroundColor(pair.background);
-  const dark = luminance(base) < .179;
   const a = components(pair.themeColor, 260, .004);
   const b = components(base, a.h, .003);
   const pigment = clamp((a.c - .004) / .052), ground = clamp((b.c - .001) / .021);
+  // Keep the selected lightness on the canvas. Reserve a little contrast
+  // around the black/white text crossover; do not remap the two entire ranges.
+  const skyChroma = Math.min(b.c, .092);
+  const baseY = luminance(spectral(b.l, skyChroma, b.h));
+  const dark = baseY < .179;
+  const lightRoom = clamp(Math.abs(baseY - .179) / .13);
+  const ambientL = clamp(b.l, .145, .982);
+  const skyL = clamp(ambientL + .05 * (power - 1) * level * lightRoom, .13, .986);
+  const bg = spectral(skyL, skyChroma, b.h);
+
+  // A muted version of the same pigment gives the paper and rail their
+  // color. At dusk only the exposure changes, never the chosen text polarity.
+  const neutral = (l: number) => spectral(l, .004 * clamp(ground + pigment), 264);
+  const material = (l: number, fraction: number) =>
+    spectral(l, Math.min(.044, b.c * fraction), b.h);
+  const paperL = dark ? .17 + skyL * .46 : .996 - .30 * ((1 - skyL) / .43) ** 1.8;
+  const paper = material(paperL, dark ? .54 : .38);
+  const sidebar = material(dark ? .129 + .52 * skyL : .197 + .795 * skyL, .59);
+  const foreground = dark ? white : "#000000";
+  const text = readable(neutral(dark ? .964 : .235), [luminance(bg)], 6, foreground);
+  const soft = mix(paper, text, dark ? .074 : .044);
+
   const hue = a.c > .004 ? a.h : b.h;
   const family = towardHue(b.h, hue, b.c > .003 ? .23 * pigment : 1);
   const rad = Math.PI / 180;
@@ -44,23 +65,13 @@ export function airScene(settings: Appearance, date: Date) {
   const actionHue = towardHue(hue, 258, .37 * blue);
   const chroma = Math.min(dark ? .162 : .202, a.c * (1 + pigment * (dark ? .62 : 1.02) + blue * .61));
   const action = (l: number, scale = 1) => spectral(l, scale * chroma, actionHue);
-  const accent = dark ? action(clamp(.793 + (a.l - .74) * .32, .756, .891))
+  const tint = dark ? action(clamp(.793 + (a.l - .74) * .32, .756, .891))
     : readable(action(clamp(.559 + (a.l - .49) * .21, .445, .583)), [1], 4.82, "#000000");
+  // Size the accent's contrast margin for the full day so the control
+  // color never steps between different values as the clock advances.
+  const canvasY = luminance(spectral(ambientL, skyChroma, b.h));
+  const accent = readable(tint, [canvasY], 3.35, foreground);
   const onAccent = dark ? readable(action(.187, .145), [luminance(accent)], 6, "#000000") : white;
-
-  // Cap chroma independently on reading surfaces. Daylight changes exposure
-  // without reversing a chosen dark or light palette at sunset.
-  const neutral = (l: number) => spectral(l, .004 * clamp(ground + pigment), 264);
-  const graphite = (l: number, f: number) => mix(neutral(l), spectral(l, Math.min(b.c, .032), b.h), f);
-  const lightness = dark ? clamp(.205 + .55 * (b.l - .224), .132, .256)
-    : clamp(.969 + .49 * (b.l - .948), .895, .985);
-  const skyL = lightness + (dark ? .061 : .036) * (power - 1) * level;
-  const bg = graphite(skyL, dark ? .405 : .155);
-  const paper = dark ? graphite(clamp(.262 + .57 * (skyL - .206), .213, .294), .205)
-    : graphite(clamp(.998 + .045 * (skyL - .968), .993, 1), .045);
-  const sidebar = graphite(dark ? skyL + .028 : skyL - .006, dark ? .32 : .235);
-  const text = neutral(dark ? .964 : .235);
-  const soft = mix(paper, text, dark ? .074 : .044);
 
   const carrier = clamp(pigment * .84 + ground * .47);
   const skyHue = towardHue(family, actionHue, .64);
@@ -74,23 +85,29 @@ export function airScene(settings: Appearance, date: Date) {
   const print = (l: number, c: number, k: number) => spectral(l, c * carrier, printHue + k * angle);
 
   const exposure = level * power;
-  const top = mix(bg, beam, exposure * (dark ? .19 : .16));
+  // Reduce the ambient wash at intermediate values where a bright beam
+  // behind a label would otherwise make white text illegible.
+  const skyAmount = exposure * (dark ? .19 : .16) * lightRoom;
+  const bounceAmount = level * (dark ? .095 : .12) * lightRoom;
+  const top = mix(bg, beam, skyAmount);
+  const bottom = mix(bg, cold, bounceAmount);
   const selected = mix(sidebar, accent, dark ? .16 : .10);
-  const surfaces = [paper, soft, bg, sidebar, selected, top, mix(soft, accent, .08)].map(luminance);
-  const ink = (hex: string, minimum = 4.5) => readable(hex, surfaces, minimum, text);
+  const reading = [paper, soft, mix(soft, accent, .08), mix(paper, glow, dark ? .17 : .04)].map(luminance);
+  const surfaces = [...reading, ...[bg, sidebar, selected, top, bottom].map(luminance)];
+  const ink = (hex: string, minimum = 4.65) => readable(hex, surfaces, minimum, foreground);
   const { income, expense } = surfaceInk(paper, accent, dark, surfaces);
   return {
     dark,
     colors: {
-      bg, sidebar, surface: paper, soft, text, accent, "on-accent": onAccent, income, expense,
+      bg, sidebar, surface: paper, soft, text: ink(text), accent, "on-accent": onAccent, income, expense,
       muted: ink(neutral(dark ? .811 : .452)), faint: ink(neutral(dark ? .777 : .488)),
       link: ink(action(dark ? .841 : .46, .91)), danger: ink(dark ? "#ffa69d" : "#b0282f"),
       line: mix(paper, text, dark ? .125 : .105), "line-strong": ink(neutral(dark ? .665 : .562), 3),
-      header: text, "header-detail": ink(mix(neutral(dark ? .811 : .452), accent, .16)),
+      header: ink(text), "header-detail": ink(mix(neutral(dark ? .811 : .452), accent, .16)),
       cold, warm: glow, glow: beam, shadow: neutral(dark ? .074 : .305),
       flare: mix(white, beam, dark ? .19 : .065), reflection: mix(neutral(.944), glow, dark ? .55 : .32),
       selected,
-      clock: neutral(dark ? .918 : .318), "clock-on": dark ? mix(accent, white, .46) : action(.369, .89),
+      clock: ink(neutral(dark ? .918 : .318)), "clock-on": readable(dark ? mix(accent, white, .46) : action(.369, .89), reading, 4.8, foreground),
       "poem-top": dark ? mix(print(.382, .070, -12), beam, .134) : mix(print(.928, .043, -14), beam, .17),
       "poem-mid": dark ? print(.412, .056, 23) : print(.901, .039, 25),
       "poem-base": dark ? print(.321, .078, 47) : print(.842, .061, 49),
@@ -99,7 +116,7 @@ export function airScene(settings: Appearance, date: Date) {
     },
     light: {
       x: percent(x), y: (-92 + low * 86) + "px", strength: percent(exposure),
-      sky: percent(exposure * (dark ? .19 : .16)), bounce: percent(level * (dark ? .095 : .12)),
+      sky: percent(skyAmount), bounce: percent(bounceAmount),
       sheen: percent(exposure * (dark ? .075 : .026)), card: percent(level * .55),
       tint: dark ? "14%" : "8.1%", rail: "90%", rim: "transparent",
       dx: ((.5 - x) * 7 * level) + "px", dy: (3 + low * 3 * level) + "px",
