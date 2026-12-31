@@ -233,7 +233,6 @@ a { color: inherit; }
 .navGroup { display: grid; gap: 4px; }
 .navButton { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 11px; color: var(--appearance-muted, #5f6b64); background: transparent; text-align: left; font-size: 14px; transition: .16s ease; }
 .navButton > span { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; color: var(--appearance-muted, #748078); background: var(--appearance-soft, #eef1ed); font-size: 11px; }
-.navButton:hover { color: var(--text); background: var(--appearance-soft, #f0f2ef); }
 .navButton.active { color: color-mix(in srgb, var(--appearance-link, var(--accent)) 75%, var(--appearance-text, #243029)); background: color-mix(in srgb, var(--accent) 15%, var(--appearance-surface, white)); font-weight: 700; }
 .navButton.active > span { color: white; background: var(--accent); }
 .exportButton { width: calc(100% - 16px); margin: 22px 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: var(--appearance-surface, rgba(255,255,255,.75)); font-size: 12px; }
@@ -741,8 +740,8 @@ a { color: inherit; }
 
 @media (max-width: 760px) {
   body { padding-bottom: 67px; }
-  .sidebar { transform: translateX(-100%); width: min(310px,86vw); transition: transform .2s ease; }
-  .sidebar.open { transform: translateX(0); }
+  .sidebar { visibility: hidden; pointer-events: none; transform: translateX(-100%); width: min(310px,86vw); transition: transform .2s ease, visibility .2s; }
+  .sidebar.open { visibility: visible; pointer-events: auto; transform: translateX(0); }
   .main { margin-left: 0; }
   .mobileHeader { position: sticky; z-index: 19; top: 0; height: 56px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); background: rgba(250,251,248,.92); backdrop-filter: blur(15px); }
   .iconButton { border: 0; background: transparent; font-size: 20px; }
@@ -1477,7 +1476,6 @@ a { color: inherit; }
 .academicReplaceOption input { margin-top: 4px; flex: 0 0 auto; }
 
 .taskTitleButton { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer; line-height: 1.5; }
-.taskTitleButton:hover,.taskRecordLink:hover { color: var(--appearance-link, var(--accent)); text-decoration: underline; }
 .taskTitleButton:focus-visible,.taskRecordLink:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 3px; }
 .taskRecordLink { display: block; width: fit-content; margin-top: 7px; padding: 0; border: 0; background: transparent; color: var(--appearance-link, var(--accent)); font-size: 12px; cursor: pointer; }
 .taskBody > small { display: block; color: var(--appearance-muted, #7c857e); margin: 3px 0; font-size: 11px; }
@@ -1584,9 +1582,10 @@ a { color: inherit; }
 
 /* Quiet, consistent interaction states throughout the workspace. */
 :where(.primaryButton, .softButton, .textButton, .quickPostponeButton, .scopeTabs button, .navButton, .taskModePicker button, .taskOriginPicker button) { transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease; }
-:where(.primaryButton, .softButton, .quickPostponeButton):hover:not(:disabled) { transform: translateY(-1px); }
-.primaryButton:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #26382e); box-shadow: 0 10px 20px color-mix(in srgb, var(--accent) 23%, transparent); }
-.softButton:hover:not(:disabled), .quickPostponeButton:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, var(--appearance-surface, white)); }
+@media (hover: hover) and (pointer: fine) {
+  .primaryButton:hover:not(:disabled) { box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 21%, transparent); }
+  .softButton:hover:not(:disabled), .quickPostponeButton:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 18%, var(--appearance-surface, white)); }
+}
 :where(button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 :where(button, input, textarea, select):disabled { cursor: not-allowed; }
 .dialogFields :where(input, textarea, select):focus-visible { border-color: color-mix(in srgb, var(--accent) 58%, var(--line)); background: var(--appearance-surface, #fff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 11%, transparent); outline: none; }
@@ -1673,23 +1672,44 @@ a { color: inherit; }
 .designModeTabs button { min-height: 24px; padding: 3px 9px; border: 0; border-radius: 999px; color: var(--muted); background: transparent; font-size: 11px; font-weight: 700; }
 .designModeTabs button.active { color: white; background: var(--accent); }
 .designModeTabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.design-paper { --bg: color-mix(in srgb, var(--accent) 6%, #f5f2ec); --paper: color-mix(in srgb, var(--accent) 2%, #fffefa); --paper-soft: color-mix(in srgb, var(--accent) 5%, #faf7f0); --line: color-mix(in srgb, var(--accent) 17%, #e6dfd5); --line-strong: color-mix(in srgb, var(--accent) 28%, #d7cbbd); --text: #302d28; --muted: #706a61; --faint: #998f82; --shadow: 0 5px 0 rgba(105,83,59,.035); min-height: 100vh; color: var(--text); background: var(--bg); }
-.design-paper .main { background: radial-gradient(circle at 82% 0%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 32%), var(--bg); }
-.design-paper .sidebar { border-color: var(--line-strong); background: color-mix(in srgb, var(--accent) 15%, #eee7da); backdrop-filter: none; }
+.design-paper {
+  --bg: color-mix(in srgb, var(--accent) 3%, #f8f7f3);
+  --paper: color-mix(in srgb, var(--accent) 1%, #fffffe);
+  --paper-soft: color-mix(in srgb, var(--accent) 4%, #faf9f6);
+  --line: color-mix(in srgb, var(--accent) 9%, #f1eee8);
+  --line-strong: color-mix(in srgb, var(--accent) 22%, #e8e4db);
+  --text: #2e2c29;
+  --muted: #70685f;
+  --faint: #82796d;
+  --shadow: 0 1px 2px #49351c07, 0 6px 20px #49351c06, inset 0 1px #fffc;
+  min-height: 100vh;
+  color: var(--text);
+  background: var(--bg);
+}
+.design-paper .main {
+  background: radial-gradient(ellipse 65% 490px at 95% 0, color-mix(in srgb, var(--accent) 10%, transparent), transparent),
+    radial-gradient(ellipse 52% 590px at 1% 0, #fffdf8ba, transparent), var(--bg);
+}
+.design-paper .sidebar {
+  border-color: var(--line);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--accent) 9%, #fbf9f3), var(--bg) 70%, var(--paper-soft));
+  backdrop-filter: none;
+}
 .design-paper .brand { font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif; letter-spacing: -.02em; }
 .design-paper .brandMark { border-radius: 8px; box-shadow: none; }
 .design-paper .navButton, .design-paper .navButton > span { color: var(--appearance-text, #62594e); background: transparent; }
-.design-paper .navButton:hover { background: color-mix(in srgb, var(--accent) 13%, #eee7da); }
 .design-paper .navButton.active { color: var(--appearance-text, #4f4032); background: var(--paper); }
 .design-paper .navButton.active > span { color: #fff; background: var(--accent); }
-.design-paper .navCaption { color: var(--appearance-muted, #918473); }
-.design-paper .panel { border-color: var(--line); border-radius: 11px; background: var(--paper); box-shadow: var(--shadow); }
+.design-paper .navCaption { color: var(--muted); }
+.design-paper .panel { border-color: var(--line); border-radius: 16px; background: var(--paper); box-shadow: var(--shadow); }
 .design-paper .pageHead { padding-bottom: 20px; border-bottom: 1px solid var(--line-strong); }
 .design-paper :is(.pageHead h1, .panelHead h2, .sectionHead h2, .overviewGroupHead h2) { font-family: "Songti SC", "Noto Serif CJK SC", Georgia, serif; letter-spacing: -.025em; }
 .design-paper .pageHead h1 { font-weight: 700; }
-.design-paper :is(.primaryButton, .softButton, .textButton, .quickPostponeButton, .scopeTabs button) { border-radius: 7px; box-shadow: none; }
+.design-paper :is(.primaryButton, .softButton, .textButton, .quickPostponeButton, .scopeTabs button) { border-radius: 9px; box-shadow: none; }
 .design-paper .softButton, .design-paper .quickPostponeButton { color: color-mix(in srgb, var(--appearance-link, var(--accent)) 55%, var(--appearance-text, #382f29)); background: color-mix(in srgb, var(--accent) 13%, var(--appearance-soft, #f9f5ee)); }
-.design-paper .softButton:hover:not(:disabled), .design-paper .quickPostponeButton:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, var(--appearance-soft, #f9f5ee)); }
+@media (hover: hover) and (pointer: fine) {
+  .design-paper .softButton:hover:not(:disabled), .design-paper .quickPostponeButton:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 22%, var(--appearance-soft, #f9f5ee)); }
+}
 .design-paper :is(.dialogFields input, .dialogFields textarea, .dialogFields select, .editField input, .editField textarea, .editField select) { border-color: var(--line); border-radius: 7px; background: var(--paper); }
 .design-paper .themePicker, .design-paper .appDialog { border-color: var(--line-strong); border-radius: 11px; background: var(--paper); }
 .design-paper .themePicker { border-radius: 999px; box-shadow: 0 5px 15px rgba(105,83,59,.09); }

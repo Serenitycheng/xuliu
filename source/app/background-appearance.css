@@ -1,79 +1,223 @@
-.backgroundPicker { position: relative; }
-.backgroundEntry { border-left: 1px solid var(--line); }
-.backgroundOptions { position: absolute; top: calc(100% + 16px); right: 0; width: min(290px, calc(100vw - 32px)); max-height: 70dvh; overflow: auto; padding: 18px; border: 1px solid var(--line); border-radius: 13px; color: var(--text); background: var(--paper); box-shadow: var(--shadow); }
-.backgroundOptionsHead { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
-.backgroundOptions h2 { margin: 0; font-size: 14px; }
-.backgroundOptionsHead span { color: var(--muted); font-size: 11px; }
-.backgroundModes { display: flex; gap: 5px; padding: 3px; border-radius: 8px; background: var(--paper-soft); }
-.backgroundModes button { flex: 1; padding: 8px 5px; border: 1px solid transparent; border-radius: 6px; color: var(--muted); background: transparent; font-size: 12px; }
-.backgroundModes button[aria-pressed="true"] { color: var(--text); border-color: var(--line-strong); background: var(--paper); }
-.backgroundModes button { white-space: nowrap; }
-.backgroundOptions label { display: block; margin: 18px 0 9px; color: var(--muted); font-size: 12px; }
-.backgroundFields { display: flex; align-items: center; gap: 7px; }
-.backgroundFields input { min-width: 0; height: 35px; border: 1px solid var(--line); border-radius: 6px; background: var(--paper-soft); color: var(--text); }
-.backgroundFields input[type="color"] { flex: 0 0 34px; width: 34px; padding: 2px; cursor: pointer; }
-.backgroundFields input[type="text"] { flex: 1; width: 100%; padding: 6px 8px; font-size: 12px; }
-.backgroundSaveColor { flex-shrink: 0; min-height: 35px; padding: 6px 9px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); background: var(--paper-soft); font-size: 11px; }
-.backgroundSavedSection { margin-top: 18px; }
-.backgroundSavedSection h3 { margin: 0 0 10px; color: var(--muted); font-size: 12px; font-weight: 500; }
-.backgroundSavedColors { display: flex; flex-wrap: wrap; gap: 9px 12px; }
-.backgroundSavedColor { display: flex; align-items: center; gap: 1px; }
-.backgroundSwatch { width: 30px; height: 30px; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; }
-.backgroundSwatch[aria-pressed="true"] { outline: 2px solid var(--text); outline-offset: 2px; }
-.backgroundRemoveColor { width: 22px; height: 30px; padding: 0; border: 0; border-radius: 5px; color: var(--muted); background: transparent; font-size: 16px; }
-.backgroundRemoveColor:hover { color: var(--text); background: var(--paper-soft); }
-.backgroundActions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
-.backgroundActions button { padding: 8px 15px; border: 1px solid var(--line-strong); border-radius: 6px; color: var(--text); background: var(--paper-soft); font-size: 12px; }
-.backgroundActions button[type="submit"] { font-weight: 700; border-color: var(--text); }
-.backgroundOptions p { margin: 10px 0 0; color: var(--muted); font-size: 11px; }
-.backgroundSaveMessage { position: absolute; right: 0; width: 200px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--text); background: var(--paper); font-size: 12px; }
-:root[data-background] { --bg: var(--appearance-bg); --paper: var(--appearance-surface); --paper-soft: var(--appearance-soft); --text: var(--appearance-text); --ink: var(--appearance-text); --muted: var(--appearance-muted); --faint: var(--appearance-faint); --line: var(--appearance-line); --line-strong: var(--appearance-line-strong); --shadow: 0 10px 32px #0002; }
+:root[data-background] { --accent: var(--appearance-accent); --on-accent: var(--appearance-on-accent); --link-ink: var(--appearance-link); --bg: var(--appearance-bg); --paper: var(--appearance-surface); --paper-soft: var(--appearance-soft); --text: var(--appearance-text); --ink: var(--appearance-text); --muted: var(--appearance-muted); --faint: var(--appearance-faint); --line: var(--appearance-line); --line-strong: var(--appearance-line-strong); --shadow: 0 10px 32px #0002; }
 :root[data-background] :is(body, .shell, .shell .main) { color: var(--text); background: var(--appearance-bg); }
 :root[data-background] .shell.design-paper { --bg: var(--appearance-bg); --paper: var(--appearance-surface); --paper-soft: var(--appearance-soft); --text: var(--appearance-text); --muted: var(--appearance-muted); --faint: var(--appearance-faint); --line: var(--appearance-line); --line-strong: var(--appearance-line-strong); --shadow: 0 5px 18px #0002; }
 :root[data-background] .shell .sidebar { background: var(--appearance-sidebar); }
-:root[data-background] .shell :is(.themePicker, .syncChip, .mobileTabs, .mobileHeader) { background: var(--paper); border-color: var(--line); }
-:root[data-background] .shell :is(.navButton, .navButton > span, .navCaption, .sidebarFoot) { color: var(--muted); }
+:root[data-background] .shell :is(.syncChip, .mobileTabs, .mobileHeader) { background: var(--paper); border-color: var(--line); }
+:root[data-background] .shell .refreshIconButton {
+  background: color-mix(in srgb, var(--accent) calc(var(--light-tint) * 2 / 3), var(--paper));
+}
+:root[data-background] .shell :is(.navCaption, .sidebarFoot) { color: var(--muted); }
 :root[data-background] .shell .navButton.active { color: var(--text); background: var(--paper); }
-:root[data-background] .shell .navButton.active > span { color: #fff; background: var(--accent); }
+:root[data-background] .shell .navButton.active > span { color: var(--on-accent); background-color: var(--accent); }
 :root[data-background] .shell .eyebrow { color: var(--appearance-link, var(--text)); }
 :root[data-background] .shell :is(.softButton, .quickPostponeButton, .cancelTodayButton) { color: var(--text); background: var(--paper-soft); }
 :root[data-background] .shell :is(.dialogError, .dangerText, .courseEventError, .uploadError) { color: var(--appearance-danger); }
 :root[data-background] .shell :is(.collectionError, .editorNotice, .academicError, .aiToolError, .aiChatError, .aiProviderProof.unverified) { color: var(--appearance-danger); }
 :root[data-background] .shell :is(.areaTag.work, .calendarEvent.work) { color: var(--appearance-link, var(--text)); }
-:root[data-background] .shell .focusPanel { color: #fff; }
 :root[data-background] .shell :is(.readOnlyBanner, .updateBanner) { color: var(--text); background: var(--paper-soft); border-color: var(--line); }
 :root[data-background] .shell .attachmentDocumentPage, :root[data-background] .shell .attachmentSheet table { color: #28312c; background: #fff; }
 
-:root[data-background-gradient] .shell .main {
+/* The open sky, the reflection on the glass and the card shadows share one light. */
+:root[data-background] .shell {
+  --ambient-edge: var(--light-rim);
+  --surface-shadow:
+    0 1px 2px color-mix(in srgb, var(--appearance-shadow) 6%, transparent),
+    var(--light-dx) var(--light-dy) var(--light-blur) color-mix(in srgb, var(--appearance-shadow) var(--light-shadow), transparent);
+  --wash: color-mix(in srgb, var(--action-ink) calc(.67 * var(--light-tint)), transparent);
+  --accent-wash: color-mix(in srgb, var(--action-ink) var(--light-tint), transparent);
+  isolation: isolate;
+}
+:root[data-background] .shell .pageHead > div:first-child:not(.pageHeadActions),
+:root[data-background] .shell .pageHead h1 { color: var(--appearance-header); }
+:root[data-background] .shell .pageHead > div:first-child > :is(.eyebrow, p) { color: var(--appearance-header-detail); }
+:root[data-background] .shell .aiLauncher { color: var(--on-accent); background: var(--accent); border-color: var(--light-rim); }
+:root[data-background] .shell :is(.countChip, .statusPill) { background: color-mix(in srgb, var(--accent) var(--light-tint), var(--paper)); }
+:root[data-background] .shell :is(.navButton, .navButton > span) { color: var(--text); }
+:root[data-background] .shell .pageHeadActions > .softButton,
+:root[data-background] .shell .appearanceMenuButton { background: color-mix(in srgb, var(--paper) max(84%, var(--light-rail)), transparent); }
+:root[data-background] .shell .sidebarQuote { border-color: var(--light-rim); background: color-mix(in srgb, var(--paper) 79%, transparent); box-shadow: 0 3px 12px color-mix(in srgb, var(--appearance-shadow) 5%, transparent); }
+:root[data-background] .shell .sidebarQuote::before { opacity: .6; }
+:root[data-background] .shell :is(.primaryButton, .navButton.active > span, .brandMark, .scopeTabs button.active) { color: var(--on-accent); }
+
+.workspaceLight { display: none; }
+:root[data-background-gradient]:where([data-finish="original"]) .shell .main { background: transparent; }
+:root[data-background-gradient]:where([data-finish="original"]) .shell::before {
+  content: "";
+  position: fixed;
+  pointer-events: none;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 65% 72% at var(--light-x) -18%, color-mix(in srgb, var(--appearance-sky) var(--light-sky), transparent), transparent),
+    radial-gradient(ellipse 74% 82% at calc(115% - var(--light-x)) 128%, color-mix(in srgb, var(--appearance-cold) calc(var(--light-sky) * .36), transparent), transparent),
+    linear-gradient(var(--light-angle), transparent 12%, var(--appearance-shade) 106%);
+  opacity: var(--light-ground);
+}
+:root[data-background-gradient]:where([data-finish="original"]) .workspaceLight {
+  --source: var(--light-x);
+  --field-height: min(820px, 100vh);
+  --heading-clearance: linear-gradient(90deg, transparent 139px, #000 max(295px, 34%), #000 78%, #0008);
+  position: relative;
+  display: block;
+  z-index: -1;
+  height: 0;
+  pointer-events: none;
+}
+.workspaceLight::before, .workspaceLight::after, .workspaceLight > svg {
+  position: absolute;
+  width: 100%;
+  height: var(--field-height);
+  inset: 0 0 auto;
+}
+/* The brightest point stays outside the view. The light below it is also
+   visible through translucent cards, so it continues across the column gap. */
+.workspaceLight::before {
+  content: "";
+  --pool: color-mix(in srgb, var(--appearance-glow) var(--light-glow), transparent);
+  --sky: color-mix(in srgb, var(--appearance-sky) var(--light-sky), transparent);
+  background:
+    radial-gradient(ellipse var(--light-width) var(--light-reach) at var(--source) var(--light-y),
+      color-mix(in srgb, var(--appearance-flare) calc(var(--light-glow) * 1.2), transparent),
+      var(--pool) 38%, transparent 100%),
+    radial-gradient(ellipse 80% 83% at var(--source) 1%, var(--sky), transparent 92%);
+  mask-image: var(--heading-clearance);
+}
+/* A broad penumbra, a soft band of transmitted light and its cooler return. */
+.workspaceLight::after {
+  content: "";
+  --f: calc(var(--light-focus) + var(--field-height) * var(--light-projection));
+  --w: var(--light-spread);
+  --beam: color-mix(in srgb, var(--appearance-flare) 91%, transparent);
+  --veil: color-mix(in srgb, var(--appearance-glow) 52%, transparent);
+  --spectrum: color-mix(in srgb, var(--appearance-cold) 53%, transparent);
+  --penumbra: color-mix(in srgb, var(--appearance-shadow) var(--light-penumbra), transparent);
+  background:
+    linear-gradient(var(--light-window),
+      transparent calc(var(--f) - 2.3 * var(--w)),
+      var(--spectrum) calc(var(--f) - 1.58 * var(--w)),
+      transparent calc(var(--f) - 1.19 * var(--w)),
+      var(--veil) calc(var(--f) - 1.07 * var(--w)),
+      transparent calc(var(--f) - .84 * var(--w)),
+      var(--penumbra) calc(var(--f) - .61 * var(--w)),
+      transparent calc(var(--f) - .49 * var(--w)),
+      var(--beam) calc(var(--f) - .32 * var(--w)),
+      var(--veil) calc(var(--f) + .13 * var(--w)),
+      transparent calc(var(--f) + .55 * var(--w)),
+      var(--penumbra) calc(var(--f) + .77 * var(--w)),
+      transparent calc(var(--f) + 1.65 * var(--w))),
+    radial-gradient(ellipse 43% 63% at var(--source) -17%, var(--beam), transparent 86%);
+  mask-image: radial-gradient(ellipse 69% 92% at var(--source) 0%, #000 2%, transparent 97%), var(--heading-clearance);
+  mask-composite: intersect;
+  opacity: var(--light-rays);
+}
+.workspaceLight > svg {
+  height: 260px;
+  opacity: var(--light-stars);
+  mask-image: var(--heading-clearance);
+}
+:root[data-background-gradient]:where([data-finish="original"]) .shell.design-paper .pageHead {
+  border-image: linear-gradient(90deg, color-mix(in srgb, var(--appearance-header) 18%, transparent), transparent 82%) 1;
+}
+:root[data-background-gradient]:where([data-finish="original"]) .shell :is(.sidebar, .mobileHeader, .mobileTabs) {
+  background: color-mix(in srgb, var(--paper) var(--light-rail), transparent);
+  border-color: color-mix(in srgb, var(--text) 10%, transparent);
+  backdrop-filter: blur(20px);
+}
+:root[data-background-gradient]:where([data-finish="original"]) .shell .sidebar {
   background-image:
-    radial-gradient(ellipse 62% 84% at 28% 7%, var(--appearance-gradient-tint), transparent),
-    radial-gradient(ellipse 64% 77% at 93% 90%, var(--appearance-soft), transparent);
-  background-attachment: fixed;
+    radial-gradient(ellipse 140% 360px at 95% -42px, color-mix(in srgb, var(--appearance-reflection) var(--light-bounce), transparent), transparent),
+    radial-gradient(ellipse 160% 380px at -28% 106%, color-mix(in srgb, var(--appearance-cold) var(--light-bounce), transparent), transparent);
 }
-:root[data-background-gradient] .shell :is(.sidebar, .mobileHeader, .mobileTabs) {
-  background-image:
-    radial-gradient(ellipse 132% 58% at 0% 10%, var(--appearance-gradient-tint), transparent),
-    linear-gradient(155deg, var(--appearance-sidebar), var(--appearance-bg) 55%, var(--appearance-soft));
+:root[data-background-gradient]:where([data-finish="original"]) .shell .sidebarQuote:not(.sidebarQuoteWithImage) {
+  background:
+    radial-gradient(ellipse 85% 130% at 90% 0%, color-mix(in srgb, var(--appearance-glow) var(--light-sheen), transparent), transparent),
+    linear-gradient(var(--light-angle), color-mix(in srgb, var(--appearance-cold) var(--light-bounce), var(--paper)), var(--paper) 85%);
 }
-:root[data-background-gradient] .shell :is(.panel:not(.focusPanel), .entityCard, .researchCard, .folderCard, .recipeCard, .miniStats > div) {
-  background-image:
-    radial-gradient(var(--panel-accent-area, ellipse 66% 98% at 92% 4%), var(--appearance-gradient-accent), transparent),
-    radial-gradient(var(--panel-tint-area, ellipse 67% 96% at 5% 99%), var(--appearance-gradient-tint), transparent),
-    linear-gradient(var(--panel-gradient-angle, 145deg), var(--appearance-soft), var(--appearance-surface) 54%, var(--appearance-bg));
+:root[data-background-gradient]:where([data-finish="original"]) .shell .navButton.active {
+  background: linear-gradient(115deg, var(--accent-wash), transparent), var(--paper);
+  box-shadow: inset 0 1px var(--ambient-edge), 0 2px 6px color-mix(in srgb, var(--appearance-shadow) 5%, transparent);
 }
-:root[data-background-gradient] .shell :is(.taskPanel, .taskWorkPanel, .overviewPanel, .calendarPanel) {
-  --panel-accent-area: ellipse 79% 57% at 56% 0%;
-  --panel-tint-area: ellipse 72% 48% at 79% 97%;
-  --panel-gradient-angle: 172deg;
+:root[data-background-gradient]:where([data-finish="original"]) .shell :is(.mobileHeader, .mobileTabs, .sidebar.open) {
+  background: color-mix(in srgb, var(--paper) max(92%, var(--light-rail)), transparent);
 }
-:root[data-background-gradient] .shell :is(.upcomingDeadlinePanel, .reminderPanel, .todayHabitsPanel, .todayGrid > .stack > .todayCategoryPanel:nth-of-type(even)) {
-  --panel-accent-area: ellipse 73% 104% at 16% 104%;
-  --panel-tint-area: ellipse 51% 69% at 96% 4%;
-  --panel-gradient-angle: 38deg;
+
+
+/* Adjacent panels pick up the same light. Only the rims and secondary
+   reflections are local, with a thinner highlight facing the window. */
+@media (min-width: 761px) {
+  .todayGrid > .stack:first-child { --reflection-x: clamp(5%, calc((var(--light-x) - 6%) * 1.6), 95%); }
+  .todayGrid > .stack + .stack { --reflection-x: clamp(6%, calc((var(--light-x) - 58%) * 2.88), 92%); }
 }
-:root[data-background-gradient] .shell :is(.notePanel, .todayIdeaPool, .editorSection) {
-  --panel-accent-area: ellipse 81% 81% at 54% 109%;
-  --panel-tint-area: ellipse 63% 58% at 88% 12%;
-  --panel-gradient-angle: 8deg;
+:root[data-background-gradient]:where([data-finish="original"]) .shell :is(.panel, .entityCard, .researchCard, .folderCard, .recipeCard, .miniStats > div) {
+  --lit-x: var(--reflection-x, var(--light-x));
+  --specular: color-mix(in srgb, var(--appearance-reflection) var(--light-sheen), transparent);
+  --indirect: color-mix(in srgb, var(--appearance-cold) var(--light-bounce), transparent);
+  --caustic: color-mix(in srgb, var(--appearance-flare) calc(var(--light-bounce) * .87 * var(--edge-gain, 1)), transparent);
+  --glass: color-mix(in srgb, var(--paper) var(--light-glass), transparent);
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+  border-top-color: var(--ambient-edge);
+  background:
+    radial-gradient(ellipse 31% 35px at var(--lit-x) -7px, var(--caustic), transparent),
+    radial-gradient(ellipse var(--spread, 79%) 292px at var(--lit-x) -34px, var(--specular), transparent 95%),
+    radial-gradient(ellipse 96% 308px at calc(100% - var(--lit-x)) calc(100% + 42px), var(--indirect), transparent),
+    linear-gradient(var(--light-angle), transparent 37%, color-mix(in srgb, var(--appearance-shade) var(--light-dim), transparent)),
+    var(--glass);
+  box-shadow: var(--surface-shadow);
 }
-@media (max-width: 620px) { .themePicker:has(.backgroundPicker) { flex-wrap: wrap; justify-content: flex-end; border-radius: 18px; } }
+:root[data-background-gradient]:where([data-finish="original"]) .shell .todayGrid > .stack > .panel { position: relative; }
+/* Light grazes the upper panes first. Lower panes show more diffuse return. */
+:root[data-background-gradient]:where([data-finish="original"]) .shell .todayGrid > .stack > .panel ~ .panel {
+  --lit-x: clamp(0%, calc(var(--reflection-x, var(--light-x)) + 14 * var(--light-dx)), 100%);
+  --edge-gain: .42;
+  --specular: color-mix(in srgb, var(--appearance-reflection) calc(var(--light-sheen) * .72), transparent);
+}
+:root[data-background-gradient]:where([data-finish="original"]) .shell .todayGrid > .stack > .panel::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  --spark: color-mix(in srgb, var(--appearance-edge) calc(var(--light-line) * var(--edge-gain, 1)), transparent);
+  background:
+    radial-gradient(ellipse 110px 22px at var(--lit-x) 0%, var(--spark), transparent),
+    radial-gradient(ellipse 51% 128px at var(--lit-x) 0%, var(--specular), transparent),
+    radial-gradient(ellipse 63% 180px at calc(100% - var(--lit-x)) 117%, var(--indirect), transparent);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+.shell .todayGrid > .stack + .stack > .panel { --spread: 104%; }
+:root[data-background-gradient]:where([data-finish="original"]) .shell :is(.entityCard, .researchCard, .folderCard, .recipeCard, .miniStats > div) {
+  --light-sheen: calc(var(--light-card) * .195);
+  --caustic: transparent;
+}
+@media (min-width: 1041px) {
+  .shell :is(.cardGrid, .folderGrid) > :nth-child(3n + 1) { --reflection-x: min(100%, calc(var(--light-x) * 3)); }
+  .shell :is(.cardGrid, .folderGrid) > :nth-child(3n + 2) { --reflection-x: clamp(0%, calc(var(--light-x) * 3 - 100%), 100%); }
+  .shell :is(.cardGrid, .folderGrid) > :nth-child(3n) { --reflection-x: max(0%, calc(var(--light-x) * 3 - 200%)); }
+}
+:root[data-background-gradient]:where([data-finish="original"]) .shell .panel.pomodoroPanel { --light-sheen: calc(var(--light-card) * .145); --caustic: transparent; }
+:root[data-background-gradient]:where([data-finish="original"]) .shell :is(.pageHeadActions, .panel.pomodoroPanel) .primaryButton,
+:root[data-background-gradient]:where([data-finish="original"]) .shell :is(.navButton.active > span, .brandMark) {
+  background-image: linear-gradient(var(--light-angle), color-mix(in srgb, var(--appearance-edge) calc(var(--light-strength) * .12), transparent), transparent 56%, #0001);
+  box-shadow: inset 0 1px #ffffff45, 0 2px 9px color-mix(in srgb, var(--accent) 13%, transparent);
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-background-gradient]:where([data-finish="original"]) .shell :is(.todayGrid .panel, .entityCard, .folderCard, .researchCard, .recipeCard):hover {
+    box-shadow: var(--surface-shadow), 0 0 0 1px color-mix(in srgb, var(--action-ink) 15%, transparent);
+  }
+}
+@media (max-width: 760px) {
+  .workspaceLight::before, .workspaceLight::after, .workspaceLight > svg {
+    top: 56px;
+    height: var(--field-height);
+  }
+  :root[data-background-gradient]:where([data-finish="original"]) .workspaceLight {
+    --source: calc(39% + var(--light-x) * .5);
+    --heading-clearance: linear-gradient(90deg, transparent min(39%, 147px), #000 74%);
+    --field-height: min(460px, 85vh);
+    --light-focus: var(--source);
+  }
+  .workspaceLight::before { height: min(650px, 96vh); }
+  .workspaceLight > svg { height: 228px; }
+}

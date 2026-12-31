@@ -80,6 +80,24 @@ export function updateReviewPoolSteps(previous: ReviewPoolStep[], steps: ReviewP
   });
 }
 
+// A scheduled stage that is split into steps should not disappear from Today.
+// Leave historical dates and any explicit per-step selections alone.
+export function inheritStageDate(previous: ReviewPoolStep[] | undefined, steps: ReviewPoolStep[], selected: string | undefined, today: string) {
+  if (!selected || selected < today || previous?.some((step) => !step.archived)
+    || !steps.some((step) => !step.archived && !step.done && !step.selectedDate)) return;
+  return steps.map((step) => step.archived || step.done || step.selectedDate ? step : { ...step, selectedDate: selected });
+}
+
+// Only a transition in the active list changes its parent. Reading old records,
+// renaming a step or archiving the entire list must not create a completion date.
+export function stageCompletionChange(previous: ReviewPoolStep[], steps: ReviewPoolStep[]) {
+  const before = previous.filter((step) => !step.archived);
+  const after = steps.filter((step) => !step.archived);
+  if (!before.length || !after.length) return undefined;
+  const done = after.every((step) => step.done);
+  return before.every((step) => step.done) === done ? undefined : done;
+}
+
 export function editReviewPoolItem(items: ReviewPoolItem[], id: string, draft: Pick<ReviewPoolDraft, "course" | "chapter">): ReviewPoolItem {
   const item = items.find((item) => item.id === id);
   if (!item) throw new Error("这个复习项目已不存在");
@@ -274,7 +292,10 @@ export function initializeCourseReviewPool<T extends PoolState>(state: T): T & {
 }
 
 export function reviewPoolItemVisibleOnDate(item: ReviewPoolItem, date: string) {
-  return !item.archived && item.selectedDate === date && (!item.done || item.completedDate === date);
+  // Old workspaces can have selected both a stage and a leaf for today.
+  // Preserve stage-only selections while counting a selected leaf just once.
+  return !item.archived && item.selectedDate === date && (!item.done || item.completedDate === date)
+    && !item.steps?.some((step) => reviewPoolStepVisibleOnDate(step, date));
 }
 
 export function reviewPoolStepVisibleOnDate(step: ReviewPoolStep, date: string) {
@@ -295,11 +316,17 @@ export function reviewPoolTodayCounts(items: ReviewPoolItem[], date: string) {
 }
 
 export function deleteReviewPoolItem<T extends { reviewPool?: CourseReviewPool }>(state: T, id: string): T {
+  return deleteReviewPoolItems(state, new Set([id]));
+}
+
+export function deleteReviewPoolItems<T extends { reviewPool?: CourseReviewPool }>(state: T, ids: ReadonlySet<string>): T {
   const pool = state.reviewPool;
-  const item = pool?.items.find((item) => item.id === id);
-  if (!pool || !item) return state;
-  const removedSources = [...new Map([...(pool.removedSources ?? []), ...item.sources].map((source) => [sourceKey(source), source])).values()];
-  return { ...state, reviewPool: { ...pool, items: pool.items.filter((item) => item.id !== id), ...(removedSources.length ? { removedSources } : {}) } };
+  if (!pool) return state;
+  const removed = pool.items.filter((item) => ids.has(item.id));
+  if (!removed.length) return state;
+  const sources = [...(pool.removedSources ?? []), ...removed.flatMap((item) => item.sources)];
+  const removedSources = [...new Map(sources.map((source) => [sourceKey(source), source])).values()];
+  return { ...state, reviewPool: { ...pool, items: pool.items.filter((item) => !ids.has(item.id)), ...(removedSources.length ? { removedSources } : {}) } };
 }
 
 export function restoreReviewPoolItem<T extends { reviewPool?: CourseReviewPool }>(state: T, item: ReviewPoolItem, index: number): T {
@@ -313,27 +340,41 @@ export function restoreReviewPoolItem<T extends { reviewPool?: CourseReviewPool 
   return { ...state, reviewPool: { ...rest, items, ...(removedSources?.length ? { removedSources } : {}) } };
 }
 
+export function applyReviewPoolProgress(item: ReviewPoolItem, patch: Partial<Pick<ReviewPoolItem, "progress" | "note" | "done" | "selectedDate" | "steps">>, currentDate: string) {
+  const steps = patch.steps === undefined ? undefined : updateReviewPoolSteps(item.steps ?? [], patch.steps, currentDate);
+  const next = { ...item, ...patch };
+  if (steps) {
+    const inherited = !item.done && inheritStageDate(item.steps, steps, next.selectedDate, currentDate);
+    next.steps = inherited || steps;
+    if (inherited) delete next.selectedDate;
+  }
+  if (patch.progress !== undefined) next.done = patch.progress === 100;
+  const done = patch.done ?? (steps && patch.progress === undefined ? stageCompletionChange(item.steps ?? [], steps) : undefined);
+  if (done === true) { next.done = true; next.progress = 100; }
+  if (done === false) { next.done = false; if (next.progress === 100) next.progress = item.previousProgress ?? 0; }
+  if (next.done && !item.done) { next.completedDate = currentDate; next.previousProgress = item.progress; }
+  if (!next.done) { delete next.completedDate; delete next.previousProgress; }
+  if (next.selectedDate === undefined) delete next.selectedDate;
+  if (next.steps?.length === 0) delete next.steps;
+  return next;
+}
+
 export function updateReviewPoolItem<T extends { reviewPool?: CourseReviewPool }>(state: T, id: string, patch: Partial<Pick<ReviewPoolItem, "course" | "chapter" | "progress" | "note" | "done" | "selectedDate" | "steps">>, currentDate: string): T {
   if (!state.reviewPool) return state;
   if (!isValidLocalDate(currentDate) || patch.selectedDate !== undefined && !isValidLocalDate(patch.selectedDate)) throw new Error("请选择有效日期");
   if (patch.progress !== undefined && (!Number.isInteger(patch.progress) || patch.progress < 0 || patch.progress > 100)) throw new Error("进度应为 0–100");
   if (patch.note !== undefined && patch.note.length > 4000) throw new Error("备注最多 4000 字");
   const original = state.reviewPool.items.find((item) => item.id === id);
-  const steps = patch.steps === undefined ? undefined : updateReviewPoolSteps(original?.steps ?? [], patch.steps, currentDate);
   const edited = original && (patch.course !== undefined || patch.chapter !== undefined)
     ? editReviewPoolItem(state.reviewPool.items, id, { course: patch.course ?? original.course, chapter: patch.chapter ?? original.chapter }) : undefined;
   return { ...state, reviewPool: { ...state.reviewPool, items: state.reviewPool.items.map((item) => {
     if (item.id !== id) return item;
-    const next = { ...item, ...patch, ...(edited ? { course: edited.course, chapter: edited.chapter } : {}) };
-    if (edited && !sameReviewCourse(edited.course, item.course)) delete next.poolGroupId;
-    if (steps) next.steps = steps;
-    if (patch.progress !== undefined) next.done = patch.progress === 100;
-    if (patch.done === true) { next.done = true; next.progress = 100; }
-    if (patch.done === false) { next.done = false; if (next.progress === 100) next.progress = item.previousProgress ?? 0; }
-    if (next.done && !item.done) { next.completedDate = currentDate; next.previousProgress = item.progress; }
-    if (!next.done) { delete next.completedDate; delete next.previousProgress; }
-    if (next.selectedDate === undefined) delete next.selectedDate;
-    if (next.steps?.length === 0) delete next.steps;
+    const next = applyReviewPoolProgress(item, patch, currentDate);
+    if (edited) {
+      next.course = edited.course;
+      next.chapter = edited.chapter;
+      if (!sameReviewCourse(edited.course, item.course)) delete next.poolGroupId;
+    }
     return next;
   }) } };
 }

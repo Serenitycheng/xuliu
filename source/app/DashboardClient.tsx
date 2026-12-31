@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import DailyYiyan from "./DailyYiyan";
-import { useBackgroundAccent } from "./BackgroundAppearance";
-import { AppearanceMenu } from "./ThemePicker";
+import { useClassicFallback } from "./BackgroundAppearance";
+import { AppearanceMenu, AppearanceSwitch } from "./ThemePicker";
+import { usePanelLight } from "./usePanelLight";
+import { WorkspaceLight } from "./WorkspaceLight";
 import { WorkAdvanceButton, WorkAdvanceDialog, WorkProgressBadge } from "./WorkAdvance";
 import { ExamReviewPoolDialog, ExamReviewPoolEntry, ExamReviewToday } from "./ExamReviewPool";
-import { examReviewTaskSelectedOnDate, examReviewTodaySteps, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, withoutUnselectedExamReviewTasks } from "@/lib/exam-review-pool";
+import { examReviewTaskSelectedOnDate, examReviewTodaySteps, isExamReviewCandidate, isExamReviewEvent, isLinkedExamReviewTask, migrateExamReviewTasks, setExamReviewExcluded, setExamReviewTaskSelected, updateExamReview, updateExamStageSteps, withoutUnselectedExamReviewTasks } from "@/lib/exam-review-pool";
 import { normalizedHabit, toggledHabit } from "@/lib/habit-streak";
 import { CourseEventDialog } from "./CourseEventDialog";
 import { assessmentTypeLabel, assessmentTypeOptions, eventCourseChoices, eventCourseLabel, eventDateLabel, eventRequiresCompletion, migrateCourseEvents, scheduleHasElapsed } from "@/lib/course-events";
@@ -14,8 +16,11 @@ import { isFormSaveEnter as isDialogSaveEnter, submitFormOnEnter } from "./form-
 import { CourseReviewPoolDialog, DeferStudyDialog, ReviewPoolEntry, ReviewPoolToday } from "./CourseReviewPool";
 import { PoolImportForm } from "./PoolImportForm";
 import { preparePoolImport, type PoolImportMode, type PoolImportTarget } from "@/lib/pool-import";
+import { planPoolStages } from "@/lib/pool-today";
+import type { PoolMatchChoices } from "@/lib/pool-matching";
+import { deletePoolStages, type GroupRemoval } from "@/lib/pool-deletion";
 import type { PoolImportPlan } from "@/lib/pool-import-script";
-import { groupsForTarget, withPoolGroup, type PoolGroup, deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, updateReviewPoolSteps, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
+import { groupsForTarget, withPoolGroup, type PoolGroup, deleteReviewPoolItem, editedStudyToReviewPool, initializeCourseReviewPool, movePoolEntry, sameReviewCourse, reviewPoolCourseVisibility, reviewPoolTodayCounts, updateReviewPoolItem, withoutReviewPoolSources, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "@/lib/course-review-pool";
 import FocusTimer, { usePomodoroTimer } from "./FocusTimer";
 import { defaultFocusSettings, deleteWorkTarget, descendantTasks, detachRemovedParents, entryMatches, parentError, type FocusSettings, type TimeEntry, type WorkTarget } from "@/lib/task-time";
 import { upload as uploadBlob } from "@vercel/blob/client";
@@ -49,8 +54,10 @@ import { parseAcademicRows, parseAcademicIcs, groupImportedCourses, parseDelimit
 import { addDays, courseRunsInTimetableWeek, extractScheduleLocation, extractScheduleWeekRule, extractScheduleWeekday, isCourseTitleCandidate, officialTimetableRows, periodTimeRange, repairImportedTimetableSlot, splitScheduleEntries, timetableRowIndex, timetableWeekInfo } from "@/lib/timetable";
 import { createDailyStudyTaskPlan, DAILY_STUDY_DURATION, dailyStudyPlanChanges, dailyStudyTitle, isPriorityStudyCourse, migrateDailyStudyTasks, migratedStudyAutomationProcessedKeys, personalStudyRequirements, STUDY_AUTOMATION_RULE_VERSION, studyTaskVisibleOnDate } from "@/lib/study-task-automation";
 import { rescheduleDailyStudy } from "@/lib/study-plan-reset";
+import { designModeKey } from "@/lib/appearance-light";
+import { MobileTabs, WorkspaceNavigation, type NavId } from "./WorkspaceNavigation";
+import "./workspace-interactions.css";
 
-type NavId = "today" | "timetable" | "tasks" | "calendar" | "review" | "finance" | "school" | "learning" | "thoughts" | "work" | "ideas" | "tools" | "life" | "free";
 type Area = "课内" | "课外" | "工作" | "生活" | "思考";
 type BlockType = "heading" | "text" | "checklist" | "image" | "table" | "link" | "file";
 type InlineRun = {
@@ -286,19 +293,8 @@ const initialState: AppState = {
   themes: { today: "#718c7c", timetable: "#6d8291", tasks: "#7b846d", calendar: "#6f8295", review: "#8c7a91", finance: "#6f7f72", school: "#657f91", learning: "#80769a", thoughts: "#668476", work: "#8b7658", ideas: "#8a6f7d", tools: "#617f78", life: "#8b706d", free: "#738287" },
 };
 
-const navItems: { id: NavId; icon: string; label: string }[] = [
-  { id: "today", icon: "今", label: "今日" }, { id: "timetable", icon: "课", label: "课程表" }, { id: "tasks", icon: "览", label: "任务与事项" }, { id: "calendar", icon: "历", label: "日历" }, { id: "review", icon: "复", label: "每日复盘" },
-  { id: "finance", icon: "账", label: "个人记账" }, { id: "school", icon: "课", label: "课内学习" }, { id: "learning", icon: "学", label: "课外学习" }, { id: "thoughts", icon: "思", label: "思考集" },
-  { id: "work", icon: "研", label: "工作研究" }, { id: "ideas", icon: "灵", label: "想法池" }, { id: "tools", icon: "具", label: "工具集" },
-  { id: "life", icon: "生", label: "生活管理" }, { id: "free", icon: "＋", label: "自由空间" },
-];
 const areaClass: Record<Area, string> = { 课内: "study", 课外: "outside", 工作: "work", 生活: "life", 思考: "thought" };
-const toneChoices = ["#718c7c", "#657f91", "#80769a", "#8b7658", "#8a6f7d", "#738287"];
 type DesignMode = "classic" | "paper";
-const designModeStorageKey = "xuliu-design-mode-v2";
-const paperThemesStorageKey = "xuliu-paper-page-colors";
-const interfaceColorStorageKey = "xuliu-interface-color";
-const defaultPaperTone = "#80674d";
 const formatClock = (seconds: number) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
 function withTaskCompletion(task: TaskItem, completed: boolean, at = today): TaskItem {
@@ -467,39 +463,15 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   }, []);
   const [mobileNav, setMobileNav] = useState(false);
   const [designMode, setDesignMode] = useState<DesignMode>("paper");
-  const [interfaceColor, setInterfaceColor] = useState(defaultPaperTone);
-  useBackgroundAccent(interfaceColor);
+  useClassicFallback(data.themes.today);
   useEffect(() => {
-    if (!loaded) return;
-    try {
-      const mode = window.localStorage.getItem(designModeStorageKey);
-      if (mode === "classic") setDesignMode("classic");
-      const savedColor = window.localStorage.getItem(interfaceColorStorageKey);
-      if (savedColor && /^#[0-9a-f]{6}$/i.test(savedColor)) {
-        setInterfaceColor(savedColor);
-        return;
-      }
-      let legacyColor: unknown;
-      try {
-        const saved = JSON.parse(window.localStorage.getItem(paperThemesStorageKey) ?? "{}");
-        if (saved && typeof saved === "object" && !Array.isArray(saved)) legacyColor = saved.today;
-      } catch { /* A damaged legacy preference must not prevent choosing a new color. */ }
-      const color = typeof legacyColor === "string" && /^#[0-9a-f]{6}$/i.test(legacyColor)
-        ? legacyColor : mode === "classic" ? data.themes.today ?? toneChoices[0] : defaultPaperTone;
-      setInterfaceColor(color);
-      window.localStorage.setItem(interfaceColorStorageKey, color);
-    }
-    catch { /* Appearance remains usable when local storage is unavailable. */ }
-  }, [loaded, data.themes.today]);
+    try { if (window.localStorage.getItem(designModeKey) === "classic") setDesignMode("classic"); }
+    catch { /* The default remains usable without local storage. */ }
+  }, []);
   const chooseDesignMode = (mode: DesignMode) => {
     setDesignMode(mode);
-    try { window.localStorage.setItem(designModeStorageKey, mode); }
+    try { window.localStorage.setItem(designModeKey, mode); }
     catch { /* The selection still applies until this page is closed. */ }
-  };
-  const chooseInterfaceColor = (color: string) => {
-    setInterfaceColor(color);
-    try { window.localStorage.setItem(interfaceColorStorageKey, color); return true; }
-    catch { return false; }
   };
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [selectedPage, setSelectedPage] = useState("");
@@ -787,9 +759,9 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const daily = data.daily[today] ?? { note: "", gain: "", problem: "", feeling: "", tomorrow: "" };
   const displayedData = withoutReviewPoolSources(data);
   const taskListData = withoutUnselectedExamReviewTasks(displayedData, reviewDate);
-  const applyPoolImport = (plan: PoolImportPlan, target: PoolImportTarget, mode: PoolImportMode) => {
+  const applyPoolImport = (plan: PoolImportPlan, target: PoolImportTarget, mode: PoolImportMode, choices: PoolMatchChoices) => {
     if (readOnly) throw new Error("当前空间仅供查看。");
-    const { patch, hasChanges } = preparePoolImport(data, plan, target, () => crypto.randomUUID(), mode);
+    const { patch, hasChanges } = preparePoolImport(data, plan, target, () => crypto.randomUUID(), mode, choices);
     if (!hasChanges) throw new Error("没有需要导入的改动。");
     if (new TextEncoder().encode(JSON.stringify({ data: { ...data, ...patch }, baseRevision: cloudRevisionRef.current })).length > 2_000_000) {
       throw new Error("导入后将超过云端保存上限，请减少本次导入的内容。");
@@ -801,16 +773,17 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     const previous = groupsForTarget(data.reviewPool.groups, target);
     const groups = [...(data.reviewPool.groups ?? []).filter((group) => !previous.includes(group)), ...next];
     if (groups.length > 2000 || next.length > 500) { window.alert("大阶段数量超出上限。"); return; }
-    const removed = new Set(previous.filter((group) => !next.some((entry) => entry.id === group.id)).map((group) => group.id));
-    function detach<T extends { poolGroupId?: string }>(item: T) {
-      return item.poolGroupId && removed.has(item.poolGroupId) ? withPoolGroup(item) : item;
-    }
-    setData((current) => current.reviewPool ? {
-      ...current, reviewPool: { ...current.reviewPool, groups, items: current.reviewPool.items.map(detach) },
-      tasks: current.tasks.map(detach),
-    } : current);
+    // Deletion must use the explicit confirmation, never a rename or reorder.
+    if (previous.some((group) => !next.some((entry) => entry.id === group.id))) return;
+    setData((current) => current.reviewPool ? { ...current, reviewPool: { ...current.reviewPool, groups } } : current);
+  };
+  const planStages = (target: PoolImportTarget, ids: string[], include: boolean) => {
+    if (readOnly) return;
+    const today = dateKey();
+    setData((current) => planPoolStages(current, target, ids, today, include));
   };
   const changeReviewItem = (id: string, patch: Partial<Pick<ReviewPoolItem, "course" | "chapter" | "progress" | "note" | "done" | "selectedDate" | "steps">>) => {
+    if (readOnly) return;
     setData((current) => updateReviewPoolItem(current, id, patch, dateKey()));
   };
   const changeReviewPoolItems = (change: (items: ReviewPoolItem[]) => ReviewPoolItem[]) => {
@@ -826,10 +799,11 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
   const changeExamSteps = (id: string, change: (steps: ReviewPoolStep[]) => ReviewPoolStep[]) => {
     if (readOnly) return;
     const today = dateKey();
+    const logId = uid();
     setData((current) => ({ ...current, tasks: current.tasks.map((task) => {
       if (task.id !== id || task.examArchived || !isLinkedExamReviewTask(task, current.milestones)) return task;
       const steps = task.examSteps ?? [];
-      return { ...task, examSteps: updateReviewPoolSteps(steps, change(steps), today) };
+      return updateExamStageSteps(task, change(steps), today, logId);
     }) }));
   };
   const reviewCourseVisible = reviewPoolCourseVisibility(data.courses);
@@ -870,6 +844,10 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       setData((current) => deleteWorkTarget(current, target));
       setWorkDetail(null);
     }, `删除后，这一${entityLabel}的${hasExamSteps ? "小任务和" : ""}计时记录也会被移除。${childCount ? `其下 ${childCount} 个关联任务会保留并变为独立任务。` : ""}`);
+  };
+  const deleteStages = (target: PoolImportTarget, ids: string[], group?: GroupRemoval) => {
+    if (readOnly) return;
+    setData((current) => deletePoolStages(current, target, ids, group));
   };
   const deleteLearningStage = (id: string) => {
     if (readOnly) return;
@@ -958,10 +936,10 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     });
     return result.status;
   };
-  return <div className={"shell design-" + designMode} style={{ "--accent": interfaceColor } as React.CSSProperties}>
-    <aside className={`sidebar ${mobileNav ? "open" : ""}`}><button className="brand" onClick={() => navigate("today")}><span className="brandMark">序</span><span>序流</span></button><DailyYiyan /><div className="navGroup">{navItems.slice(0, 5).map((item) => <NavButton key={item.id} {...item} active={active} onClick={navigate} />)}</div><div className="navCaption">我的空间</div><div className="navGroup">{navItems.slice(5).map((item) => <NavButton key={item.id} {...item} active={active} onClick={navigate} />)}</div><button className="exportButton" onClick={exportData}>导出数据备份</button><button className="refreshButton" disabled={sync === "saving"} onClick={() => void reloadForUpdate()}>{sync === "saving" ? "保存后可刷新" : "↻ 刷新应用"}</button><a className="changelogLink" href="/changelog" target="_blank" rel="noreferrer">更新日志 ↗</a>{!preview && <button className="logoutButton" onClick={onLogout}>退出登录</button>}<div className="sidebarFoot"><span className={`syncDot ${sync}`} />{sync === "saving" ? "正在保存" : sync === "readonly" ? "正在查看只读空间" : sync === "error" ? "云端连接异常" : sync === "preview" ? "本地预览 · 不会写入云端" : "已保存到云端"}</div></aside>
-    <main className="main">{preview && <div className="readOnlyBanner">本地预览 · 刷新后重置</div>}<header className="mobileHeader"><button className="iconButton" aria-label="打开导航" onClick={() => setMobileNav(true)}>☰</button><strong>序流</strong><div className="mobileHeaderActions"><button className="iconButton refreshIconButton" disabled={sync === "saving"} aria-label="刷新应用" title="刷新应用" onClick={() => void reloadForUpdate()}>↻</button><span className={`syncDot ${sync}`} /></div></header>{updateAvailable && <div className="updateBanner"><span>网站已更新，请刷新。</span><button disabled={sync === "saving"} onClick={() => void reloadForUpdate()}>{sync === "saving" ? "等待保存" : "立即刷新"}</button></div>}{readOnly && <div className="readOnlyBanner">正在查看 <strong>{visibleAccount.displayName}</strong> 的空间 · 只读</div>}{!loaded ? <div className="workspaceLoading">正在载入空间…</div> : <>{workDetail ? <TaskDetail key={`${workspaceOwner}:${workDetail.kind}:${workDetail.id}`} target={workDetail} data={data} setData={setData} access={{ ownerId: workspaceOwner, readOnly, preview }} onOpen={setWorkDetail} onClose={() => setWorkDetail(null)} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} /> : detail ? <DetailRouter target={detail} data={taskListData} setData={setData} back={() => setDetail(null)} openWork={setWorkDetail} setDialog={setDialog} deleteDialog={deleteDialog} access={{ ownerId: workspaceOwner, readOnly, preview }} /> : <>
-{active === "today" && <TodayView onOpenIdeas={() => navigate("ideas")} onOpenExamPool={() => setExamPoolOpen({})} onOpenReviewPool={data.reviewPool ? () => setReviewPoolOpen("") : undefined} appearanceControls={<AppearanceMenu color={interfaceColor} presets={themePresets} designMode={designMode} onDesignChange={chooseDesignMode} onChange={chooseInterfaceColor} />} reviewToday={reviewToday} reviewCounts={reviewCounts} data={displayedData} setData={setData} tasks={todayTasks} milestones={todayCourseNodes} daily={daily} updateDaily={updateDaily} focusPanel={focusPanel} resetStudyPlan={resetStudyPlan} openWork={setWorkDetail} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} access={{ ownerId: workspaceOwner, readOnly, preview }} readOnly={readOnly} setPopup={setPopup} setDialog={setDialog} />}
+  return <div className={"shell design-" + designMode}>
+    <aside className={`sidebar ${mobileNav ? "open" : ""}`}><button className="brand" onClick={() => navigate("today")}><span className="brandMark">序</span><span>序流</span></button><DailyYiyan /><WorkspaceNavigation active={active} onClick={navigate} /><button className="exportButton" onClick={exportData}>导出数据备份</button><button className="refreshButton" disabled={sync === "saving"} onClick={() => void reloadForUpdate()}>{sync === "saving" ? "保存后可刷新" : "↻ 刷新应用"}</button><a className="changelogLink" href="/changelog" target="_blank" rel="noreferrer">更新日志 ↗</a>{!preview && <button className="logoutButton" onClick={onLogout}>退出登录</button>}<div className="sidebarFoot"><span className={`syncDot ${sync}`} />{sync === "saving" ? "正在保存" : sync === "readonly" ? "正在查看只读空间" : sync === "error" ? "云端连接异常" : sync === "preview" ? "本地预览 · 不会写入云端" : "已保存到云端"}</div></aside>
+    <main className="main"><WorkspaceLight />{preview && <div className="readOnlyBanner">本地预览 · 刷新后重置</div>}<header className="mobileHeader"><button className="iconButton" aria-label="打开导航" onClick={() => setMobileNav(true)}>☰</button><strong>序流</strong><div className="mobileHeaderActions"><button className="iconButton refreshIconButton" disabled={sync === "saving"} aria-label="刷新应用" title="刷新应用" onClick={() => void reloadForUpdate()}>↻</button><span className={`syncDot ${sync}`} /></div></header>{updateAvailable && <div className="updateBanner"><span>网站已更新，请刷新。</span><button disabled={sync === "saving"} onClick={() => void reloadForUpdate()}>{sync === "saving" ? "等待保存" : "立即刷新"}</button></div>}{readOnly && <div className="readOnlyBanner">正在查看 <strong>{visibleAccount.displayName}</strong> 的空间 · 只读</div>}{!loaded ? <div className="workspaceLoading">正在载入空间…</div> : <>{workDetail ? <TaskDetail key={`${workspaceOwner}:${workDetail.kind}:${workDetail.id}`} target={workDetail} data={data} setData={setData} access={{ ownerId: workspaceOwner, readOnly, preview }} onOpen={setWorkDetail} onClose={() => setWorkDetail(null)} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} /> : detail ? <DetailRouter target={detail} data={taskListData} setData={setData} back={() => setDetail(null)} openWork={setWorkDetail} setDialog={setDialog} deleteDialog={deleteDialog} access={{ ownerId: workspaceOwner, readOnly, preview }} /> : <>
+{active === "today" && <TodayView onOpenIdeas={() => navigate("ideas")} onOpenExamPool={() => setExamPoolOpen({})} onOpenReviewPool={data.reviewPool ? () => setReviewPoolOpen("") : undefined} appearanceControls={<AppearanceMenu designMode={designMode} onDesignChange={chooseDesignMode} />} reviewToday={reviewToday} reviewCounts={reviewCounts} data={displayedData} setData={setData} tasks={todayTasks} milestones={todayCourseNodes} daily={daily} updateDaily={updateDaily} focusPanel={focusPanel} resetStudyPlan={resetStudyPlan} openWork={setWorkDetail} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} access={{ ownerId: workspaceOwner, readOnly, preview }} readOnly={readOnly} setPopup={setPopup} setDialog={setDialog} />}
       {active === "timetable" && <TimetableViewV2 data={data} setData={setData} setDialog={setDialog} openCourse={(id) => setDetail({ type: "course", id })} deleteDialog={deleteDialog} dualSchool={workspaceOwner === "owner"} readOnly={readOnly} />}
       {active === "tasks" && <TaskOverviewView reviewPoolEntry={reviewEntry} data={displayedData} setData={setData} setDialog={setDialog} openWork={setWorkDetail} requestDelete={requestWorkDeletion} postponeWork={postponeWork} advanceWork={setAdvancingWork} cancelToday={cancelToday} access={{ ownerId: workspaceOwner, readOnly, preview }} readOnly={readOnly} />}
       {active === "calendar" && <CalendarView data={displayedData} setData={setData} setDialog={setDialog} openWork={setWorkDetail} readOnly={readOnly} />}
@@ -980,7 +958,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
         : { ...current, milestones: current.milestones.map((entry) => entry.id === advancingWork.id && isTaskNode(entry) ? advanceWorkForDate(entry, date, nextDate) : entry) });
       setAdvancingWork(null);
     }} />}
-    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog groups={data.reviewPool.groups} onGroups={changeGroups}
+    {reviewPoolOpen !== null && data.reviewPool && <CourseReviewPoolDialog groups={data.reviewPool.groups} onGroups={changeGroups} onDeleteStages={deleteStages} onPlanStages={planStages}
       onAssign={(id, groupId) => changeReviewPoolItems((items) => items.map((item) => item.id === id ? withPoolGroup(item, groupId) : item))}
       key={reviewPoolOpen} items={data.reviewPool.items} isCourseVisible={reviewCourseVisible} courseNames={eventCourseChoices(data.courses).map((course) => course.title)} today={reviewDate} readOnly={readOnly} initialItemId={reviewPoolOpen}
       importer={<PoolImportForm kind="learning" workspace={data} onApply={applyPoolImport} />}
@@ -994,7 +972,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       key={JSON.stringify([workspaceOwner, examPoolOpen.eventId, examPoolOpen.stageId])} events={data.milestones} tasks={data.tasks} courses={data.courses} today={reviewDate} readOnly={readOnly}
       initialEventId={examPoolOpen.eventId} initialStageId={examPoolOpen.stageId} onClose={() => setExamPoolOpen(null)} onChange={changeExamReview}
       importer={<PoolImportForm kind="exam" workspace={data} initialEventId={examPoolOpen.eventId} onApply={applyPoolImport} />}
-      groups={data.reviewPool?.groups} onGroups={changeGroups}
+      groups={data.reviewPool?.groups} onGroups={changeGroups} onDeleteStages={deleteStages} onPlanStages={planStages}
       onAssign={(id, groupId) => { if (!readOnly) setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? withPoolGroup(task, groupId) : task) })); }}
       onMove={(id, direction) => { if (!readOnly) setData((current) => ({ ...current, tasks: movePoolEntry(current.tasks, id, direction,
         (left, right) => !right.examArchived && left.examEventId === right.examEventId && left.poolGroupId === right.poolGroupId) })); }}
@@ -1012,12 +990,6 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
       onDeleteTask={deleteExamStage}
       onToggleTask={(id) => setData((current) => ({ ...current, tasks: current.tasks.map((task) => task.id === id ? withTaskCompletion(task, !task.done, dateKey()) : task) }))}
       onChangeSteps={(id, steps) => changeExamSteps(id, () => steps)}
-      onPlanToday={(id) => setData((current) => ({
-        ...current, tasks: current.tasks.map((task) => task.id === id && !task.done && isLinkedExamReviewTask(task, current.milestones)
-          ? setExamReviewTaskSelected(task, dateKey())
-          : task),
-      }))}
-      onCancelToday={(id) => cancelToday({ kind: "task", id })}
       onCreateExam={() => setExamEventDraft("new")} onEditExam={setExamEventDraft} onToggleExam={(id) => {
       if (!readOnly) setData((current) => ({ ...current, milestones: current.milestones.map((node) => node.id === id && isExamReviewEvent(node) ? { ...node, done: !node.done } : node) }));
     }} onExcludeExam={(id, excluded) => {
@@ -1046,7 +1018,7 @@ export default function DashboardClient({ account, visibleAccounts, onLogout, de
     }} />}
     {(workDetail || detail || active !== "today") && pomodoro.session && !pomodoro.finished && <div className="activeFocusBar"><strong>番茄钟</strong><span>{formatClock(pomodoro.seconds)}</span><button type="button" onClick={() => navigate("today")}>查看番茄钟</button></div>}
     <AiAssistant accountName={account.displayName} activeWorkspaceOwner={workspaceOwner} activeWorkspaceName={visibleAccount.displayName} activeCourse={activeCourse ? { id: activeCourse.id, title: activeCourse.title, canInsert: !readOnly && !preview } : undefined} disabledReason={updateAvailable ? "网站已有新版本，请刷新页面后再使用 AI。" : aiDisabledReasonForSync(preview, sync)} onApplied={refreshAfterAi} onInsertCourseNote={insertAiCourseNote} />
-    <nav className="mobileTabs">{navItems.slice(0, 3).map((item) => <button key={item.id} className={active === item.id ? "active" : ""} onClick={() => navigate(item.id)}><span>{item.icon}</span>{item.label}</button>)}<button onClick={() => setMobileNav(true)}><span>格</span>空间</button></nav>{mobileNav && <button className="navScrim" aria-label="关闭导航" onClick={() => setMobileNav(false)} />}<FormDialog config={dialog} onClose={() => setDialog(null)} /><PagePopup popup={popup} onClose={() => {
+    <MobileTabs active={active} onClick={navigate} onOpen={() => setMobileNav(true)} />{mobileNav && <button className="navScrim" aria-label="关闭导航" onClick={() => setMobileNav(false)} />}<FormDialog config={dialog} onClose={() => setDialog(null)} /><PagePopup popup={popup} onClose={() => {
       if (popup?.reminderId) reminderSchedulerRef.current.dismiss(popup.reminderId, data.reminders, Date.now());
       setPopup(null);
     }} onSnooze={() => {
@@ -1089,8 +1061,6 @@ function ReviewPoolSourceDetails({ item, data, access }: { item: ReviewPoolItem;
   })}</>;
 }
 
-function NavButton({ id, icon, label, active, onClick }: { id: NavId; icon: string; label: string; active: NavId; onClick: (id: NavId) => void }) { return <button className={`navButton ${active === id ? "active" : ""}`} onClick={() => onClick(id)}><span>{icon}</span>{label}</button>; }
-const themePresets = [defaultPaperTone, ...toneChoices];
 function PageHead({ eyebrow, title, subtitle, action }: { eyebrow?: string; title: string; subtitle?: string; action?: React.ReactNode }) { return <div className="pageHead"><div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{subtitle && <p>{subtitle}</p>}</div>{action}</div>; }
 
 function PanelTitle({ title, subtitle, meta, action }: { title: string; subtitle?: string; meta?: string; action?: React.ReactNode }) { return <div className="panelHead"><div><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>{action ? <div className="panelTitleActions">{action}{meta && <span className="countChip">{meta}</span>}</div> : meta && <span className="countChip">{meta}</span>}</div>; }
@@ -1117,8 +1087,32 @@ function AutomaticStudyActions({ title, done, readOnly, plannedToday, onEdit, on
   </>;
 }
 
+function TodayEmpty({ kind, children }: { kind: "event" | "task" | "habit"; children: React.ReactNode }) {
+  return <div className="emptyState compact todayEmpty">
+    <svg width="88" height="54" viewBox="0 0 88 54" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="50" cy="25" r="20" stroke="none" fill="currentColor" opacity=".08" />
+      <path opacity=".55" d="M8 41q7-2 14 0t14 0t14 0t14 0t14 0M28 47h11m8 0h9" />
+      {kind === "event" && <g>
+        <path d="m21 26 23 4 22-4-10 14H32Z" fill="var(--paper)" />
+        <path d="m28 27 16-13 15 13m-27 13 12-10 12 10m-12-26v16" />
+        <path d="m64 13 4 2 5-4M17 18l3 2 4-3" opacity=".6" />
+      </g>}
+      {kind === "habit" && <g>
+        <path d="M44 40q-1-12 10-22M44 33l-9-8" />
+        <path d="M46 28Q42 13 62 10q-1 19-16 18ZM42 34Q26 35 25 19q17 0 17 15Z" />
+        <path d="M30 8v6m-3-3h6m29 21h4m-2-2v4" opacity=".6" />
+      </g>}
+      {kind === "task" && <g>
+        <path d="M44 40q-10-6-21-5V14q12-1 21 5 9-6 21-5v21q-11-1-21 5Zm0-21v21M29 21l9 2m-9 5 6 1m14-3 3 3 7-8" />
+      </g>}
+    </svg>
+    <h2><span>{children}</span></h2>
+  </div>;
+}
+
 function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceControls, reviewToday, reviewCounts, data, setData, tasks, milestones, daily, updateDaily, focusPanel, resetStudyPlan, openWork, requestDelete, postponeWork, advanceWork, cancelToday, access, readOnly, setPopup, setDialog }: { onOpenIdeas: () => void; onOpenReviewPool?: () => void; onOpenExamPool: () => void; appearanceControls: React.ReactNode; reviewToday: React.ReactNode; reviewCounts: ReturnType<typeof reviewPoolTodayCounts>; data: AppState; setData: React.Dispatch<React.SetStateAction<AppState>>; tasks: TaskItem[]; milestones: Milestone[]; daily: AppState["daily"][string]; updateDaily: (field: keyof AppState["daily"][string], value: string) => void; focusPanel: React.ReactNode; resetStudyPlan: () => void; openWork: (target: WorkTarget) => void; requestDelete: (target: WorkTarget, title: string) => void; postponeWork: (target: WorkTarget, days?: number) => void; advanceWork: (target: WorkTarget) => void; cancelToday: (target: WorkTarget) => void; access: EditorAccess; readOnly: boolean; setPopup: (value: PopupState) => void; setDialog: (value: DialogConfig) => void }) {
   const today = dateKey();
+  const gridRef = usePanelLight();
   const [deferringNode, setDeferringNode] = useState<ReviewStudyDraft | null>(null);
   const [creatingTask, setCreatingTask] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -1191,7 +1185,7 @@ function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceCo
   const renderTaskEntry = (entry: TodayTaskEntry) => entry.kind === "task" ? <div key={"task-" + entry.item.id} className={"taskRow " + (entry.item.done ? "done" : "")}>
     <button className="checkButton" disabled={readOnly} aria-pressed={entry.item.done} aria-label={(entry.item.done ? "标记未完成：" : "标记完成：") + entry.item.title} onClick={() => setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === entry.item.id ? withTaskCompletion(item, !item.done) : item) }))}>{entry.item.done ? "✓" : ""}</button>
     <div className="taskBody">
-      <button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: "task", id: entry.item.id }) : setEditingTask(entry.item)}>{entry.item.title}</button>
+      <button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: "task", id: entry.item.id }) : setEditingTask(entry.item)}><span className="taskTitleText">{entry.item.title}</span></button>
       {entry.item.done && <span className="taskStatus 已完成 todayCompletionStatus">已完成</span>}<WorkProgressBadge work={entry.item} date={dateKey()} />
       <small>{entry.item.parentId ? "属于：" + (data.tasks.find((task) => task.id === entry.item.parentId)?.title ?? "上级任务") : entry.item.parentMilestoneId ? "属于：" + (data.milestones.find((node) => node.id === entry.item.parentMilestoneId)?.title ?? "关联对象") : entry.item.source} · {taskModeOf(entry.item) === "multi" ? (entry.item.startDate || "未设开始") + " → " + taskDeadlineLabel(entry.item) : `${defaultTaskPlannedDate(entry.item) === today ? "今日推进 · " : ""}${entry.item.due ? "截止 " + taskDeadlineLabel(entry.item) : "未设截止"}`}</small>
       <button className="taskRecordLink" onClick={() => readOnly ? openWork({ kind: "task", id: entry.item.id }) : setEditingTask(entry.item)}>{readOnly ? "查看详细信息" : "修改基础信息"}</button>
@@ -1201,17 +1195,17 @@ function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceCo
     <div className="taskRowActions"><WorkAdvanceButton withMenu work={entry.item} date={dateKey()} disabled={readOnly} onClick={() => advanceWork({ kind: "task", id: entry.item.id })} /><span className={"areaTag " + areaClass[entry.item.area]}>{entry.item.area}</span>{!entry.item.done && <button type="button" className="quickPostponeButton" disabled={readOnly} aria-label={"将任务推迟一天：" + entry.item.title} onClick={() => postponeWork({ kind: "task", id: entry.item.id })}>＋1天</button>}{!entry.item.done && <button type="button" className="cancelTodayButton" disabled={readOnly} aria-label={"取消今天：" + entry.item.title} onClick={() => cancelToday({ kind: "task", id: entry.item.id })}>取消今天</button>}<button type="button" className="miniRemove todayQuickDelete" disabled={readOnly} aria-label={"快捷删除任务：" + entry.item.title} onClick={() => requestDelete({ kind: "task", id: entry.item.id }, entry.item.title)}>×</button></div>
   </div> : <div key={"milestone-" + entry.item.id} className={"taskRow " + (entry.item.done ? "done" : "")}>
     <button className="checkButton" disabled={readOnly} aria-pressed={entry.item.done} aria-label={(entry.item.done ? "标记未完成：" : "标记完成：") + entry.item.title} onClick={() => setData((current) => ({ ...current, milestones: current.milestones.map((node) => node.id === entry.item.id ? { ...node, done: !node.done } : node) }))}>{entry.item.done ? "✓" : ""}</button>
-    <div className="taskBody"><button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: "milestone", id: entry.item.id }) : setEditingNode(entry.item)}>{entry.item.title}</button>{entry.item.done && <span className="taskStatus 已完成 todayCompletionStatus">已完成</span>}<WorkProgressBadge work={entry.item} date={dateKey()} /><small>{entry.item.automationKey ? DAILY_STUDY_DURATION : data.courses.find((course) => course.id === (entry.item.courseId || entry.item.linkedCourseId))?.title ?? (entry.item.alsoTask ? "事项任务" : "课程任务")} · {defaultTaskPlannedDate(entry.item) === today ? "今日推进 · " : ""}{entry.item.alsoTask ? eventDateLabel(entry.item) : `${entry.item.mode === "multi" || entry.item.plannedDate ? "截止 " : ""}${entry.item.date || "未设日期"}`}</small><button className="taskRecordLink" onClick={() => readOnly ? openWork({ kind: "milestone", id: entry.item.id }) : setEditingNode(entry.item)}>{readOnly ? "查看详细信息" : "修改基础信息"}</button></div>
+    <div className="taskBody"><button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: "milestone", id: entry.item.id }) : setEditingNode(entry.item)}><span className="taskTitleText">{entry.item.title}</span></button>{entry.item.done && <span className="taskStatus 已完成 todayCompletionStatus">已完成</span>}<WorkProgressBadge work={entry.item} date={dateKey()} /><small>{entry.item.automationKey ? DAILY_STUDY_DURATION : data.courses.find((course) => course.id === (entry.item.courseId || entry.item.linkedCourseId))?.title ?? (entry.item.alsoTask ? "事项任务" : "课程任务")} · {defaultTaskPlannedDate(entry.item) === today ? "今日推进 · " : ""}{entry.item.alsoTask ? eventDateLabel(entry.item) : `${entry.item.mode === "multi" || entry.item.plannedDate ? "截止 " : ""}${entry.item.date || "未设日期"}`}</small><button className="taskRecordLink" onClick={() => readOnly ? openWork({ kind: "milestone", id: entry.item.id }) : setEditingNode(entry.item)}>{readOnly ? "查看详细信息" : "修改基础信息"}</button></div>
     <div className="taskRowActions">{!entry.item.automationKey && <WorkAdvanceButton withMenu work={entry.item} date={dateKey()} disabled={readOnly} onClick={() => advanceWork({ kind: "milestone", id: entry.item.id })} />}<span className={"areaTag " + areaClass[entry.item.area]}>{entry.item.area}</span>{entry.item.automationKey ? <AutomaticStudyActions advanceAction={<WorkAdvanceButton work={entry.item} date={dateKey()} disabled={readOnly} onClick={() => advanceWork({ kind: "milestone", id: entry.item.id })} />} title={entry.item.title} done={entry.item.done} readOnly={readOnly} plannedToday onEdit={() => setEditingNode(entry.item)} onDelete={() => requestDelete({ kind: "milestone", id: entry.item.id }, entry.item.title)} onOpen={() => openWork({ kind: "milestone", id: entry.item.id })} onPostpone={() => postponeWork({ kind: "milestone", id: entry.item.id })} onCancel={() => cancelToday({ kind: "milestone", id: entry.item.id })} onDefer={entry.item.automationKey.startsWith("study:") ? () => setDeferringNode({ node: entry.item }) : undefined} /> : <>{!entry.item.done && <><button type="button" className="quickPostponeButton" disabled={readOnly} aria-label={"将课程任务推迟一天：" + entry.item.title} onClick={() => postponeWork({ kind: "milestone", id: entry.item.id })}>＋1天</button><button type="button" className="cancelTodayButton" disabled={readOnly} aria-label={"取消今天：" + entry.item.title} onClick={() => cancelToday({ kind: "milestone", id: entry.item.id })}>取消今天</button></>}<button type="button" className="miniRemove todayQuickDelete" disabled={readOnly} aria-label={"快捷删除任务：" + entry.item.title} onClick={() => requestDelete({ kind: "milestone", id: entry.item.id }, entry.item.title)}>×</button></>}</div>
   </div>;
   return <div className="page">
-    <PageHead eyebrow={(new Date().getMonth() + 1) + "月" + new Date().getDate() + "日 · " + new Intl.DateTimeFormat("zh-CN", { weekday: "long" }).format(new Date())} title="今日" subtitle={(allTaskEntries.filter((entry) => !entry.item.done).length + selectedReviewCount - completedReviews) + " 项任务待完成"} action={<div className="pageHeadActions"><button className="primaryButton" disabled={readOnly} onClick={() => setCreatingTask(true)}>＋ 新增任务</button><button className="softButton" disabled={readOnly} onClick={addEvent}>＋ 新增事项</button>{appearanceControls}</div>} />
+    <PageHead eyebrow={(new Date().getMonth() + 1) + "月" + new Date().getDate() + "日 · " + new Intl.DateTimeFormat("zh-CN", { weekday: "long" }).format(new Date())} title="今日" subtitle={(allTaskEntries.filter((entry) => !entry.item.done).length + selectedReviewCount - completedReviews) + " 项任务待完成"} action={<div className="pageHeadActions"><AppearanceSwitch /><button className="primaryButton" disabled={readOnly} onClick={() => setCreatingTask(true)}>＋ 新增任务</button><button className="softButton" disabled={readOnly} onClick={addEvent}>＋ 新增事项</button>{appearanceControls}</div>} />
     {deferringNode && !readOnly && <StudyReviewDialog request={deferringNode} data={data} setData={setData} onClose={() => { if (deferringNode.edited) setEditingNode(deferringNode.node); setDeferringNode(null); }} onSaved={() => setDeferringNode(null)} />}
     {creatingTask && <TaskSettingsDialog access={access} tasks={data.tasks} milestones={data.milestones} courses={data.courses} learning={data.learning} onClose={() => setCreatingTask(false)} onSave={(task) => { setData((current) => ({ ...current, tasks: [...current.tasks, task] })); setCreatingTask(false); }} />}
     {editingTask && <TaskSettingsDialog task={editingTask} access={access} tasks={data.tasks} milestones={data.milestones} courses={data.courses} learning={data.learning} onClose={() => setEditingTask(null)} onSave={(task) => { setData((current) => ({ ...current, tasks: current.tasks.map((item) => item.id === task.id ? preserveTaskContent(item, task) : item) })); setEditingTask(null); }} onOpenDetail={() => { const id = editingTask.id; setEditingTask(null); openWork({ kind: "task", id }); }} />}
     {creatingEvent && <CourseEventDialog courses={data.courses} readOnly={readOnly} onClose={() => setCreatingEvent(false)} onSave={(node) => { setData((current) => ({ ...current, milestones: [...current.milestones, node] })); setCreatingEvent(false); }} />}
     {editingNode && <MilestoneSettingsDialog courses={data.courses} node={editingNode} onClose={() => setEditingNode(null)} onSave={(node) => { setData((current) => ({ ...current, milestones: current.milestones.map((item) => item.id === node.id ? node : item) })); setEditingNode(null); }} onSaveToReviewPool={(node) => { setEditingNode(null); setDeferringNode({ node, edited: true }); }} onOpenDetail={() => { const id = editingNode.id; setEditingNode(null); openWork({ kind: "milestone", id }); }} />}
-    <div className="todayGrid"><div className="stack">
+    <div className="todayGrid" ref={gridRef}><div className="stack">
       {taskGroups.map((group) => <Fragment key={group.id}><section className="panel taskPanel todayCategoryPanel">
         <PanelTitle title={group.title} action={group.id === "single" ? <>{onOpenReviewPool && <button type="button" className="todayReviewPoolButton" disabled={readOnly} aria-haspopup="dialog" onClick={onOpenReviewPool} aria-label="打开知识学习池">知识学习池</button>}<button type="button" className="todayReviewPoolButton" disabled={readOnly} aria-haspopup="dialog" onClick={onOpenExamPool} aria-label="打开考试池">考试池</button></> : undefined} meta={(group.entries.filter((entry) => entry.item.done).length + (group.id === "single" ? completedReviews : 0)) + " / " + (group.entries.length + (group.id === "single" ? selectedReviewCount : 0))} />
         <div className={"taskList " + (group.id === "single" ? "groupedTaskList" : "")}>{group.id === "single" ? shortTaskSections.map((section) => <div className="todayTaskSubgroup" key={section.id}>
@@ -1221,7 +1215,7 @@ function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceCo
             {course.entries.map(renderTaskEntry)}
           </details>) : section.entries.map(renderTaskEntry)}
         </div>) : group.entries.map(renderTaskEntry)}</div>
-        {!group.entries.length && !(group.id === "single" && selectedReviewCount) && <div className="emptyState compact"><h2>今天没有{group.title}</h2></div>}
+        {!group.entries.length && !(group.id === "single" && selectedReviewCount) && <TodayEmpty kind="task">今天没有{group.title}</TodayEmpty>}
         {group.id === "single" && reviewToday}
       </section>{group.id === "single" && <section className="panel taskPanel todayCategoryPanel">
         <PanelTitle title="事项" meta={eventMeta} />
@@ -1233,7 +1227,7 @@ function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceCo
               ...current, milestones: current.milestones.map((node) => node.id === item.id && eventRequiresCompletion(node) ? { ...node, done: !node.done } : node),
             }))}>{done ? "✓" : ""}</button> : <span aria-hidden="true" />}
             <div className="taskBody">
-              <button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: "milestone", id: item.id }) : setEditingNode(item)}>{item.title}</button>
+              <button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: "milestone", id: item.id }) : setEditingNode(item)}><span className="taskTitleText">{item.title}</span></button>
               {done && <span className="taskStatus 已完成 todayCompletionStatus">已完成</span>}
               <span>{[!requiresCompletion && "日程", eventDateLabel(item), eventCourseLabel(item, data.courses), assessmentTypeLabel(item.assessmentType), item.location].filter(Boolean).join(" · ")}</span>
               <button className="taskRecordLink" onClick={() => readOnly ? openWork({ kind: "milestone", id: item.id }) : setEditingNode(item)}>{readOnly ? "查看详细信息" : "修改基础信息"}</button>
@@ -1245,10 +1239,10 @@ function TodayView({ onOpenIdeas, onOpenReviewPool, onOpenExamPool, appearanceCo
             </div>
           </div>;
         })}</div>
-        {!calendarItems.length && <div className="emptyState compact"><h2>今天没有事项</h2></div>}
+        {!calendarItems.length && <TodayEmpty kind="event">今天没有事项</TodayEmpty>}
       </section>}</Fragment>)}
       <section className="panel notePanel"><PanelTitle title="今日随记" /><textarea value={daily.note} onChange={(event) => updateDaily("note", event.target.value)} aria-label="今日随记" /></section>
-    </div><div className="stack"><section className="panel studyPlanPanel"><PanelTitle title="课表学习计划" meta={data.studyAutomation.enabled ? `今日 ${automaticTasks.length} 项` : "已暂停"} /><div className="studyPlanActions"><button className="softButton" disabled={readOnly} onClick={toggleStudyPlan}>{data.studyAutomation.enabled ? "暂停自动安排" : "开启自动安排"}</button>{data.studyAutomation.enabled && <button className="softButton" disabled={readOnly} onClick={resetStudyPlan}>重新安排今天</button>}</div></section>{focusPanel}<section className="panel todayHabitsPanel"><PanelTitle title="今日习惯" meta={data.habits.filter((habit) => habit.today).length + " / " + data.habits.length} /><div className="todayHabitList">{data.habits.map((habit) => <div className="habitRow todayHabitRow" key={habit.id}><button className={`habitCheck ${habit.today ? "done" : ""}`} disabled={readOnly} aria-pressed={habit.today} aria-label={(habit.today ? "取消打卡：" : "完成打卡：") + habit.title} onClick={() => setData((current) => ({ ...current, habits: current.habits.map((item) => item.id === habit.id ? toggledHabit(item) : item) }))}>{habit.today ? "✓" : ""}</button><div><strong>{habit.title}</strong><span>{habit.schedule} · 连续 {habit.streak} 天</span></div></div>)}</div>{!data.habits.length && <div className="emptyState compact"><h2>还没有习惯</h2></div>}</section><div className="miniStats withoutTime"><div><strong>{allTaskEntries.filter((entry) => entry.item.done).length + completedReviews}</strong><span>完成任务</span></div><div><strong>{Math.round(data.habits.filter((habit) => habit.today).length / Math.max(1, data.habits.length) * 100)}%</strong><span>习惯完成</span></div></div><section className="panel reminderPanel"><PanelTitle title="生活提醒" /><div className="reminderList">{data.reminders.map((reminder) => <div className="reminderRow" key={reminder.id}><span className={"reminderIcon " + reminder.type}>{reminder.type === "sleep" ? "眠" : reminder.type === "break" ? "息" : reminder.type === "exercise" ? "动" : "提"}</span><div><strong>{reminder.title}</strong><span>{[...(reminder.type === "break" ? ["每 " + (reminder.intervalMinutes ?? 20) + " 分钟 · 自动计时"] : []), ...reminder.times].join(" / ")} · {reminder.enabled ? "等待提醒" : "已关闭"}</span></div><button className="softButton" onClick={() => setPopup({ eyebrow: "提醒预览", title: reminder.title, body: "你可以完成、延迟 5 分钟或关闭这条页面提示。" })}>预览</button></div>)}</div></section>
+    </div><div className="stack"><section className="panel studyPlanPanel"><PanelTitle title="课表学习计划" meta={data.studyAutomation.enabled ? `今日 ${automaticTasks.length} 项` : "已暂停"} /><div className="studyPlanActions"><button className="softButton" disabled={readOnly} onClick={toggleStudyPlan}>{data.studyAutomation.enabled ? "暂停自动安排" : "开启自动安排"}</button>{data.studyAutomation.enabled && <button className="softButton" disabled={readOnly} onClick={resetStudyPlan}>重新安排今天</button>}</div></section>{focusPanel}<section className="panel todayHabitsPanel"><PanelTitle title="今日习惯" meta={data.habits.filter((habit) => habit.today).length + " / " + data.habits.length} /><div className="todayHabitList">{data.habits.map((habit) => <div className="habitRow todayHabitRow" key={habit.id}><button className={`habitCheck ${habit.today ? "done" : ""}`} disabled={readOnly} aria-pressed={habit.today} aria-label={(habit.today ? "取消打卡：" : "完成打卡：") + habit.title} onClick={() => setData((current) => ({ ...current, habits: current.habits.map((item) => item.id === habit.id ? toggledHabit(item) : item) }))}>{habit.today ? "✓" : ""}</button><div><strong>{habit.title}</strong><span>{habit.schedule} · 连续 {habit.streak} 天</span></div></div>)}</div>{!data.habits.length && <TodayEmpty kind="habit">还没有习惯</TodayEmpty>}</section><div className="miniStats withoutTime"><div><strong>{allTaskEntries.filter((entry) => entry.item.done).length + completedReviews}</strong><span>完成任务</span></div><div><strong>{Math.round(data.habits.filter((habit) => habit.today).length / Math.max(1, data.habits.length) * 100)}%</strong><span>习惯完成</span></div></div><section className="panel reminderPanel"><PanelTitle title="生活提醒" /><div className="reminderList">{data.reminders.map((reminder) => <div className="reminderRow" key={reminder.id}><span className={"reminderIcon " + reminder.type}>{reminder.type === "sleep" ? "眠" : reminder.type === "break" ? "息" : reminder.type === "exercise" ? "动" : "提"}</span><div><strong>{reminder.title}</strong><span>{[...(reminder.type === "break" ? ["每 " + (reminder.intervalMinutes ?? 20) + " 分钟 · 自动计时"] : []), ...reminder.times].join(" / ")} · {reminder.enabled ? "等待提醒" : "已关闭"}</span></div><button className="softButton" onClick={() => setPopup({ eyebrow: "提醒预览", title: reminder.title, body: "你可以完成、延迟 5 分钟或关闭这条页面提示。" })}>预览</button></div>)}</div></section>
       <section className="panel upcomingDeadlinePanel" aria-label="近期截止">
         <PanelTitle title="近期截止" meta={String(deadlines.length)} />
         <div className="upcomingDeadlineList">{deadlines.map((item) => <button type="button" className="upcomingDeadlineRow" key={item.kind + "-" + item.id} aria-label={"查看近期截止：" + item.title} onClick={() => openWork({ kind: item.kind, id: item.id })}>
@@ -1528,7 +1522,7 @@ function TaskDetail({ target, data, setData, access, onOpen, onClose, requestDel
     {parent && <button className="taskParentLink" disabled={nodePending} onClick={() => onOpen(parent)}>属于：{parentTitle ?? "查看关联内容"} →</button>}
     <div className="taskDetailGrid"><div className="stack">
       {task && <section className="panel taskWorkPanel"><SectionHead title="任务内容" action={!task.requirements && !requirementsExpanded && !access.readOnly ? <button className="softButton" onClick={() => setRequirementsExpanded(true)}>＋ 添加具体要求</button> : undefined} />{(Boolean(task.requirements) || requirementsExpanded) && <label className="editField"><span>具体要求</span><textarea readOnly={access.readOnly} maxLength={4000} value={task.requirements ?? ""}  onChange={(event) => { const requirements = event.target.value; setData((current) => ({ ...current, tasks: current.tasks.map((entry) => entry.id === task.id ? { ...entry, requirements } : entry) })); }} /></label>}<details className="taskDetailDisclosure taskAttachmentsDisclosure"><summary>要求附件 <span>{task.attachments?.length ?? 0} 个</span></summary><NodeAttachments nodeId={task.id} scope="task" label="要求" files={task.attachments ?? []} access={access} onBlockedChange={setNodePending} onChange={(update) => setData((current) => ({ ...current, tasks: current.tasks.map((entry) => entry.id === task.id ? { ...entry, attachments: update(entry.attachments ?? []) } : entry) }))} /></details></section>}
-      <section className="panel taskChildrenPanel"><SectionHead title={isEvent ? "关联任务" : "子任务"} subtitle={children.length ? children.filter((entry) => entry.done).length + " / " + children.length + " 项完成" : undefined} action={<button className="softButton" disabled={access.readOnly || nodePending} onClick={() => setEditing("new")}>＋ 添加任务</button>} />{children.length > 0 && <div className="taskList">{children.map((child) => <div className={"taskRow " + (child.done ? "done" : "")} key={child.id}><button className="checkButton" disabled={access.readOnly} aria-label={"切换子任务完成：" + child.title} onClick={() => setData((current) => ({ ...current, tasks: current.tasks.map((entry) => entry.id === child.id ? withTaskCompletion(entry, !entry.done) : entry) }))}>{child.done ? "✓" : ""}</button><div className="taskBody"><button className="taskTitleButton" disabled={nodePending} onClick={() => onOpen({ kind: "task", id: child.id })}>{child.title}</button><span>{taskScheduleSummary(child, today)}</span></div></div>)}</div>}</section>
+      <section className="panel taskChildrenPanel"><SectionHead title={isEvent ? "关联任务" : "子任务"} subtitle={children.length ? children.filter((entry) => entry.done).length + " / " + children.length + " 项完成" : undefined} action={<button className="softButton" disabled={access.readOnly || nodePending} onClick={() => setEditing("new")}>＋ 添加任务</button>} />{children.length > 0 && <div className="taskList">{children.map((child) => <div className={"taskRow " + (child.done ? "done" : "")} key={child.id}><button className="checkButton" disabled={access.readOnly} aria-label={"切换子任务完成：" + child.title} onClick={() => setData((current) => ({ ...current, tasks: current.tasks.map((entry) => entry.id === child.id ? withTaskCompletion(entry, !entry.done) : entry) }))}>{child.done ? "✓" : ""}</button><div className="taskBody"><button className="taskTitleButton" disabled={nodePending} onClick={() => onOpen({ kind: "task", id: child.id })}><span className="taskTitleText">{child.title}</span></button><span>{taskScheduleSummary(child, today)}</span></div></div>)}</div>}</section>
       {task?.progressLogs?.length ? <section className="panel taskChildrenPanel"><details className="taskDetailDisclosure"><summary>推进历史 <span>{task.progressLogs.length} 条</span></summary><div className="taskProgressHistory">{[...task.progressLogs].reverse().slice(0, 20).map((log) => <div key={log.id}><time>{log.date}</time><span>{taskModeOf(task) === "multi" ? log.status + " · " + log.progress + "%" : log.status}</span><p>{log.note}</p></div>)}</div></details></section> : null}
       {node?.courseId && <section className="panel taskRequirements">{node.automationKey?.startsWith("study:") && !node.done && !access.readOnly && <div className="pageHeadActions"><button type="button" className="softButton" disabled={nodePending} onClick={() => setReviewStudy({ node, edited: true })}>保存到知识学习池</button></div>}<CourseNodeEditor node={node} variant={node.courseId ? "courseTask" : "event"} access={access} onPendingChange={setNodePending} onChange={(update) => setData((current) => ({ ...current, milestones: current.milestones.map((entry) => entry.id === node.id ? update(entry) : entry) }))} onClose={onClose} /></section>}
       {node && isEvent && <section className="panel taskRequirements courseEventContent"><SectionHead title="事项内容" /><label className="editField"><span>要求与备注</span><textarea readOnly={access.readOnly} maxLength={4000} value={node.requirements} onChange={(event) => { const requirements = event.target.value; setData((current) => ({ ...current, milestones: current.milestones.map((entry) => entry.id === node.id ? { ...entry, requirements } : entry) })); }} /></label><NodeAttachments nodeId={node.id} label="要求" files={node.attachments ?? []} access={access} onBlockedChange={setNodePending} onChange={(update) => setData((current) => ({ ...current, milestones: current.milestones.map((entry) => entry.id === node.id ? { ...entry, attachments: update(entry.attachments ?? []) } : entry) }))} /><label className="editField"><span>事项记录</span><textarea readOnly={access.readOnly} maxLength={4000} value={node.outcomeText ?? ""} onChange={(event) => { const outcomeText = event.target.value; setData((current) => ({ ...current, milestones: current.milestones.map((entry) => entry.id === node.id ? { ...entry, outcomeText } : entry) })); }} /></label><NodeAttachments nodeId={node.id} label="成果" files={node.outcomeAttachments ?? []} access={access} onBlockedChange={setNodePending} onChange={(update) => setData((current) => ({ ...current, milestones: current.milestones.map((entry) => entry.id === node.id ? { ...entry, outcomeAttachments: update(entry.outcomeAttachments ?? []) } : entry) }))} /></section>}
@@ -1620,7 +1614,7 @@ function TaskOverviewView({ reviewPoolEntry, data, setData, setDialog, openWork,
       : !cancelledToday && (item.task ? taskVisibleToday(item.task, today) : Boolean(item.node && isTaskNode(item.node) && courseNodeVisibleToday(item.node, today)));
     return <div className={"overviewRow " + (item.done ? "done " : "") + (isMulti ? "multiTask" : "")} key={item.kind + "-" + item.id}>
       {item.requiresCompletion ? <button className="checkButton" disabled={readOnly} aria-pressed={item.done} aria-label={(item.done ? "重新打开" : "完成") + item.title} onClick={() => toggle(item)}>{item.done ? "✓" : ""}</button> : <span aria-hidden="true" />}
-      <div className="overviewTaskMain"><div className="overviewTaskTitle"><button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: item.kind, id: item.id }) : item.task ? setEditingTask(item.task) : setEditingNode(item.node!)}>{item.title}</button><span className={"areaTag " + areaClass[item.area]}>{item.requiresCompletion ? item.area : "日程"}</span>{isMulti && <span className={"taskStatus " + item.status}>{item.status}</span>}</div>{item.requiresCompletion && <WorkProgressBadge work={item.task ?? item.node!} date={dateKey()} />}<span>{item.task?.parentId ? "属于：" + (data.tasks.find((task) => task.id === item.task!.parentId)?.title ?? "上级任务") : item.task?.parentMilestoneId ? "属于：" + (data.milestones.find((node) => node.id === item.task!.parentMilestoneId)?.title ?? "关联对象") : item.source || "未分类"}{item.node?.courseId ? " · 课程任务" : item.node?.assessmentType ? " · " + assessmentTypeLabel(item.node.assessmentType) : ""}</span>{item.task && isMulti && <><div className="taskOverviewProgress"><i><b style={{ width: item.progress + "%" }} /></i><strong>{item.progress}%</strong></div>{latest && <small>{latest.date}{latest.note ? " · " + latest.note : " · 记录为 " + latest.progress + "%"}</small>}</>}</div>
+      <div className="overviewTaskMain"><div className="overviewTaskTitle"><button className="taskTitleButton" onClick={() => readOnly ? openWork({ kind: item.kind, id: item.id }) : item.task ? setEditingTask(item.task) : setEditingNode(item.node!)}><span className="taskTitleText">{item.title}</span></button><span className={"areaTag " + areaClass[item.area]}>{item.requiresCompletion ? item.area : "日程"}</span>{isMulti && <span className={"taskStatus " + item.status}>{item.status}</span>}</div>{item.requiresCompletion && <WorkProgressBadge work={item.task ?? item.node!} date={dateKey()} />}<span>{item.task?.parentId ? "属于：" + (data.tasks.find((task) => task.id === item.task!.parentId)?.title ?? "上级任务") : item.task?.parentMilestoneId ? "属于：" + (data.milestones.find((node) => node.id === item.task!.parentMilestoneId)?.title ?? "关联对象") : item.source || "未分类"}{item.node?.courseId ? " · 课程任务" : item.node?.assessmentType ? " · " + assessmentTypeLabel(item.node.assessmentType) : ""}</span>{item.task && isMulti && <><div className="taskOverviewProgress"><i><b style={{ width: item.progress + "%" }} /></i><strong>{item.progress}%</strong></div>{latest && <small>{latest.date}{latest.note ? " · " + latest.note : " · 记录为 " + latest.progress + "%"}</small>}</>}</div>
       <div className="overviewTaskSide"><div className="overviewSchedule"><time>{item.task ? (isMulti ? (item.task.startDate || "未设开始") + " → " : item.task.due ? "截止 " : "") + taskDeadlineLabel(item.task) : item.node ? eventDateLabel(item.node) : "待定"}</time>{plannedDate && <small>{!cancelledToday && plannedDate === today ? "今日推进" : plannedDate + " 计划推进"}{defaultPlan ? isMulti ? " · 默认提前7天" : " · 默认截止前2天" : ""}</small>}{cancelledToday && <small className="cancelledTodayLabel">今天已取消</small>}{item.task && isMulti && <small>{taskScheduleSummary(item.task, today)}</small>}{item.node?.courseId && <small>{item.node.time}{item.node.location ? " · " + item.node.location : ""}</small>}</div>
       <div className="overviewTaskActions">
         {item.node?.automationKey ? <AutomaticStudyActions advanceAction={item.entity === "task" && <WorkAdvanceButton work={item.task ?? item.node!} date={dateKey()} disabled={readOnly} onClick={() => advanceWork({ kind: item.kind, id: item.id })} />} title={item.title} done={item.done} readOnly={readOnly} plannedToday={plannedToday} onEdit={() => setEditingNode(item.node!)} onDelete={() => requestDelete({ kind: item.kind, id: item.id }, item.title)} onOpen={() => openWork({ kind: item.kind, id: item.id })} onPostpone={() => postponeWork({ kind: item.kind, id: item.id })} onCancel={() => cancelToday({ kind: item.kind, id: item.id })} onDefer={item.node.automationKey.startsWith("study:") ? () => setReviewStudy({ node: item.node! }) : undefined} /> : <>
@@ -1947,7 +1941,7 @@ function SchoolView({ data, setData, openDetail, setDialog, deleteDialog, readOn
     {endedCourses.length > 0 && <details className="panel endedCourses">
       <summary>已结课 <span>{endedCourses.length} 门</span></summary>
       <ul>{endedCourses.map((course) => <li key={course.id}>
-        <button className="taskTitleButton" onClick={() => openDetail(course.id)}>{course.title}</button>
+        <button className="taskTitleButton" onClick={() => openDetail(course.id)}><span className="taskTitleText">{course.title}</span></button>
         {!readOnly && <button className="textButton" onClick={() => changeCourseStatus(course.id, false)}>恢复为在修</button>}
       </li>)}</ul>
     </details>}
@@ -2124,7 +2118,7 @@ function AttachmentFileList({ files, onRemove }: { files: StoredAttachment[]; on
 function SubjectLinkedTasks({ tasks, openWork }: { tasks: TaskItem[]; openWork: (target: WorkTarget) => void }) {
   if (!tasks.length) return null;
   return <div className="subjectLinkedTasks"><h3>任务列表关联的任务</h3><div className="taskList">{tasks.map((task) => <div className={"taskRow " + (task.done ? "done" : "")} key={task.id}>
-    <div className="taskBody"><button className="taskTitleButton" onClick={() => openWork({ kind: "task", id: task.id })}>{task.title}</button><small>{taskModeOf(task) === "multi" ? "长期任务" : "短期任务"} · {taskScheduleSummary(task, today)} · {task.done ? "已完成" : taskStatusOf(task)}</small>{task.requirements && <span>{task.requirements}</span>}{Boolean(task.attachments?.length) && <span>{task.attachments?.length} 个要求附件</span>}</div>
+    <div className="taskBody"><button className="taskTitleButton" onClick={() => openWork({ kind: "task", id: task.id })}><span className="taskTitleText">{task.title}</span></button><small>{taskModeOf(task) === "multi" ? "长期任务" : "短期任务"} · {taskScheduleSummary(task, today)} · {task.done ? "已完成" : taskStatusOf(task)}</small>{task.requirements && <span>{task.requirements}</span>}{Boolean(task.attachments?.length) && <span>{task.attachments?.length} 个要求附件</span>}</div>
     <button type="button" className="softButton" onClick={() => openWork({ kind: "task", id: task.id })}>查看与修改</button>
   </div>)}</div></div>;
 }

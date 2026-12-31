@@ -39,6 +39,12 @@
 .poolImportPreview ul ul { padding-inline-start: 18px; }
 .poolImportPreview li { margin-block: 4px; }
 .poolImportPreview li > span { color: var(--muted); }
+.poolImportForm .reviewPoolAddActions { align-items: center; flex-wrap: wrap; }
+.poolMatchEditor { grid-column: 1 / -1; min-width: 0; font-size: 12px; }
+.poolMatchEditor summary { padding: 4px 0; cursor: pointer; }
+.poolMatchEditor > span { line-height: 1.6; color: var(--muted); }
+.poolMatchEditor label { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; margin-top: 7px; overflow-wrap: anywhere; }
+.poolMatchEditor label select { padding: 7px; }
 .poolImportForm .reviewPoolAddActions button:disabled { opacity: .55; cursor: default; }
 @media (max-width: 420px) {
   .reviewPoolHead:has(.reviewPoolHeadActions > :nth-child(3)) { flex-wrap: wrap; }
@@ -79,7 +85,8 @@
 .reviewPoolTodayCourse .reviewPoolStepSummary { margin-left: 8px; }
 .reviewPoolDisclosure { margin-left: auto; color: var(--faint); font-size: 21px; transform: rotate(0deg); }
 .reviewPoolDisclosureOpen { transform: rotate(90deg); }
-.reviewPoolChoose { flex: 0 0 auto; min-width: 76px; padding: 8px 10px; white-space: nowrap; font-size: 11px; }
+.poolPlanButton { flex: none; font-size: 12px; padding: 7px 9px; border-radius: 8px; white-space: nowrap; }
+.poolPlanButton:hover, .poolPlanButton:focus-visible { background: var(--paper-soft); color: var(--text); }
 .reviewPoolSelected { color: var(--muted); background: var(--paper-soft); }
 .reviewPoolDone .reviewPoolChapter > span:first-child, .reviewPoolDone .reviewPoolTodayTitle > span:first-child { color: var(--muted); text-decoration: line-through; }
 .reviewPoolDetails { display: grid; gap: 17px; margin: 1px 0 13px 34px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-soft); }
@@ -144,15 +151,95 @@
   .reviewPoolContents { padding: 4px 18px 20px; }
   .reviewPoolRow { gap: 10px; }
   .reviewPoolChapter { gap: 7px; }
-  .reviewPoolChoose { min-width: 70px; padding: 8px; }
+  .poolPlanButton { font-size: 11px; padding-inline: 4px; }
+  .poolMatchEditor label { grid-template-columns: 1fr; gap: 3px; }
   .reviewPoolDetails { margin-left: 0; padding: 14px; }
   .reviewPoolTodayRow { gap: 9px; }
   .reviewPoolTodaySteps { margin-left: 31px; padding-left: 10px; }
 }
 
 .poolGroupTools, .poolGroupEditor, .poolGroupHead, .poolGroupToggle { display: flex; align-items: center; gap: 10px; }
-.poolGroupTools { justify-content: flex-end; gap: 16px; padding: 4px 0; }
+.poolGroupTools { justify-content: flex-end; gap: 8px 16px; flex-wrap: wrap; padding: 4px 0; }
 .poolGroupTools button, .poolGroupEditor button { font-size: 12px; }
+.poolGroupTools .poolStageDeleteButton { margin-right: auto; color: var(--muted); }
+.poolStageDeletion[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(460px, calc(100vw - 32px));
+  max-height: min(680px, 90dvh);
+  overflow: hidden;
+}
+.poolStageDeletion .reviewPoolHead { padding: 18px 22px; }
+.poolStageDeletion h2 { font-size: 18px; outline: none; }
+.poolStageDeletion p { margin: 4px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.poolStageDeletion .reviewPoolHead p { max-height: 12dvh; overflow: auto; }
+.stageDeleteList { padding: 10px 14px 16px; overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 50px 10px; }
+.stageDeleteList :is(label, section > div, h3) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 10px;
+  min-height: 42px;
+  border-radius: 9px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.stageDeleteList label { cursor: pointer; transition: background-color 150ms ease; }
+.stageDeleteList input { flex: none; width: 17px; height: 17px; margin: 0; cursor: pointer; accent-color: var(--accent); }
+.stageDeleteList .stageDeleteAll { position: sticky; top: -10px; z-index: 1; border-radius: 0; background-color: var(--paper); }
+@media (forced-colors: none) {
+  .stageDeleteList input {
+    appearance: none;
+    display: grid;
+    place-items: center;
+    border: 1.5px solid color-mix(in srgb, var(--action-ink) 64%, transparent);
+    border-radius: 5px;
+    transition: background-color 150ms ease, border-color 150ms ease;
+  }
+  .stageDeleteList input:is(:checked, :indeterminate) { border-color: transparent; background: var(--accent); }
+  .stageDeleteList input::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    margin-top: -2px;
+    border: solid var(--on-accent);
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    opacity: 0;
+    transition: opacity 120ms ease;
+  }
+  .stageDeleteList input:indeterminate::after { width: 9px; height: 2px; margin: 0; border-right: 0; transform: none; }
+  .stageDeleteList input:is(:checked, :indeterminate)::after { opacity: 1; }
+  .stageDeleteList input:focus-visible { outline: 2px solid var(--action-ink); outline-offset: 3px; }
+}
+.stageDeleteList span, .poolStageDeletion footer span { flex: none; margin-left: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.stageDeleteList section { margin-top: 8px; }
+.stageDeleteList :is(.stageDeleteGroup, h3) { background: var(--paper-soft); font-size: 13px; }
+.stageDeleteList section > :is(label:not(.stageDeleteGroup), div) strong { font-weight: 500; }
+.stageDeleteList section:has(.stageDeleteGroup) label + label { padding-left: 24px; }
+.stageDeleteList section label:has(:checked) { background: color-mix(in srgb, var(--accent) 9%, var(--paper)); }
+.stageDeleteList section label + label { margin-top: 2px; }
+.poolStageDeletion :is(.stageDeleteInfo, .stageDeleteWarning) { padding: 0 10px 6px; line-height: 1.65; }
+.poolStageDeletion .stageDeleteWarning { color: var(--appearance-danger, #a7443c); }
+.stageDeleteConfirm:disabled { opacity: .5; cursor: not-allowed; }
+.poolStageDeletion footer { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 10px; border-top: 1px solid var(--line); padding: 14px 20px; }
+.poolStageDeletion footer span { margin: 0 auto 0 0; }
+.poolStageDeletion footer button { font-size: 13px; min-height: 36px; padding: 8px 13px; }
+.poolStageDeletion .stageDeleteConfirm { color: var(--appearance-danger, #a7443c); border: 1px solid currentColor; border-radius: 9px; background: transparent; font-weight: 600; }
+@media (max-width: 440px) {
+  .poolStageDeletion footer span { flex-basis: 100%; }
+  .poolStageDeletion footer button { flex: 1; min-height: 42px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .poolStageDeleteButton:hover { color: var(--appearance-danger, #a7443c); }
+  .stageDeleteList :is(section label, .stageDeleteAll):hover { background-color: color-mix(in srgb, var(--accent) 16%, var(--paper)); }
+  .stageDeleteConfirm:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stageDeleteList input::after { transition: opacity 120ms ease, scale 160ms var(--ease-out); }
+  .stageDeleteList input:not(:checked, :indeterminate)::after { scale: .68; }
+}
 .poolGroupEditor { margin: 8px 0; flex-wrap: wrap; }
 .poolGroupEditor input, .poolActionList .poolGroupSelect select { min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 7px; color: var(--text); background: var(--paper); font: inherit; font-size: 13px; }
 .poolGroupEditor input { flex: 1 1 120px; }
@@ -162,7 +249,11 @@
 .poolGroupToggle { text-align: left; padding: 10px 4px 10px 12px; flex: 1; min-width: 0; background: transparent; border: 0; color: var(--text); font: inherit; }
 .poolGroupToggle strong { font-size: 13px; overflow-wrap: anywhere; }
 .poolGroupToggle .reviewPoolDisclosure { margin-left: 0; }
-.poolGroupToggle span:last-child { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.poolGroupToggle > span:last-child { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.poolGroupToggle > .poolGroupComplete:last-child { color: var(--accent); }
+.poolGroupComplete > span { margin-right: 4px; font-weight: 700; }
+.poolGroupHead .poolPlanButton { background: transparent; }
+.poolGroupHead .poolPlanButton:is(:hover,:focus-visible) { background: var(--paper); }
 .poolGroupBody { border-left: 1px solid var(--line); margin: 4px 0 0 14px; padding: 3px 0 3px 14px; }
 .poolUngrouped { margin-top: 16px; padding: 6px 0; font-size: 12px; color: var(--muted); }
 .poolActionList .poolGroupSelect { display: grid; gap: 5px; width: min(180px, 55vw); padding: 6px 10px; font-size: 11px; color: var(--muted); }

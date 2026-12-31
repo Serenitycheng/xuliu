@@ -1,5 +1,6 @@
 import type { AssessmentType } from "./course-events.ts";
-import { reviewPoolStepTodayCounts, reviewPoolStepVisibleOnDate, type ReviewPoolStep } from "./course-review-pool.ts";
+import { inheritStageDate, reviewPoolStepTodayCounts, reviewPoolStepVisibleOnDate, stageCompletionChange, updateReviewPoolSteps, type ReviewPoolStep } from "./course-review-pool.ts";
+import { setTaskCompleted, taskProgressOf, taskStatusOf, type TaskProgressLog, type TaskScheduleLike } from "./task-progress.ts";
 import { isValidLocalDate } from "./finance.ts";
 
 export type ExamReviewData = { note: string; steps: ReviewPoolStep[]; excluded?: boolean };
@@ -22,6 +23,34 @@ type ExamReviewIdentity = Pick<ExamReviewEvent, "id" | "courseId" | "assessmentT
 
 export function hasExamReviewSteps(task: Pick<ExamReviewTask, "examSteps">): boolean {
   return task.examSteps?.some((step) => !step.archived) ?? false;
+}
+
+export function updateExamStageSteps<T extends ExamReviewSelection & TaskScheduleLike & { progressLogs?: TaskProgressLog[] }>(
+  task: T, steps: ReviewPoolStep[], date: string, log: string | (() => string),
+): T {
+  if (!task.examEventId || task.examArchived) return task;
+  const previous = task.examSteps ?? [];
+  const examSteps = updateReviewPoolSteps(previous, steps, date);
+  const done = stageCompletionChange(previous, examSteps);
+  const inherited = !task.done && inheritStageDate(previous, examSteps, task.examSelectedDate, date);
+  const next = { ...task, examSteps: inherited || examSteps };
+  if (inherited) delete next.examSelectedDate;
+  if (done === undefined || done === (taskStatusOf(task) === "已完成")) return next;
+  const logId = typeof log === "string" ? log : log();
+  if (done) {
+    const progress = taskProgressOf(task);
+    const loggedProgress = task.progressLogs?.findLast((log) => log.progress < 100)?.progress ?? 0;
+    if (loggedProgress !== progress) {
+      // Older stages can have a percentage without a matching progress log.
+      next.progressLogs = [...(task.progressLogs ?? []), {
+        id: logId + "-before", date, progress, status: taskStatusOf(task), note: "完成前进度",
+      }];
+    }
+    return { ...setTaskCompleted(next, true, date, logId), completedDate: date };
+  }
+  // An untouched stage has no prior percentage. Reopen at zero in that case.
+  delete next.completedDate;
+  return setTaskCompleted({ ...next, done: false, status: "未开始", progress: 0 }, false, date, logId);
 }
 
 export function examReviewTaskSelectedOnDate(task: ExamReviewSelection, date: string): boolean {

@@ -1,0 +1,335 @@
+.shell {
+  --action-ink: var(--appearance-link, var(--link-ink));
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --wash: color-mix(in srgb, var(--action-ink) 8%, transparent);
+  --row-wash: color-mix(in srgb, var(--action-ink) 5%, transparent);
+  --rim: color-mix(in srgb, var(--action-ink) 32%, var(--line));
+  --lift: 0 2px 4px #231b1108, 0 10px 26px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* Borrow the first grid cell so the moving highlight always matches a row. */
+.navGroup { position: relative; }
+.navHighlight {
+  display: none;
+  position: absolute;
+  grid-area: 1 / 1 / 2 / 2;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 11px;
+  background: linear-gradient(105deg, color-mix(in srgb, var(--paper) 78%, transparent), var(--wash));
+  box-shadow: inset 0 0 0 1px var(--wash);
+  opacity: 0;
+  transition: transform 180ms var(--ease-out), opacity 125ms ease;
+}
+.navGroup .navButton { position: relative; transition: color 150ms ease, background-color 150ms ease; }
+.shell .navButton > span { background: transparent; }
+.shell .navButton.active {
+  box-shadow: 0 2px 4px #38281308, 0 5px 15px var(--wash), inset 0 0 0 1px var(--wash);
+}
+.shell .brandMark, .shell .navButton.active > span {
+  background-color: var(--accent);
+  color: var(--on-accent);
+  background-image: linear-gradient(145deg, #ffffff1a, transparent 48%, #24150615);
+  box-shadow: inset 0 1px #ffffff36, 0 3px 7px var(--wash);
+}
+.mobileTabs button > span { display: grid; place-items: center; }
+.shell .mobileTabs button.active { color: var(--action-ink); }
+@media (hover: hover) and (pointer: fine) {
+  .shell .navButton:not(.active):hover { color: var(--text); background: var(--wash); }
+  .shell .navButton:not(.active):hover > span { color: var(--action-ink); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .navButton svg, .brandMark, .mobileTabs button svg, .appearanceMenuButton svg {
+    transition: transform 180ms var(--ease-out);
+  }
+  .shell :is(.navButton, .mobileTabs button):active svg { transform: scale(.9); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .navGroup:hover .navHighlight { display: block; }
+  .navGroup:has(.navButton:hover) .navHighlight { opacity: 1; }
+  .shell .navButton:not(.active):hover { background: transparent; }
+  .navButton:hover svg { transform: translateY(-1px) rotate(-7deg) scale(1.08); }
+  .navButton[data-page="today"]:hover:not(:active) svg { transform: rotate(45deg); }
+  .brand:hover .brandMark { transform: translateY(-2px) rotate(-5deg); }
+  .appearanceMenuButton:hover svg { transform: rotate(-15deg); }
+}
+
+/* Keep reading and click targets still. Only the ink and the surface change. */
+.shell .taskTitleButton > .taskTitleText { color: inherit; font: inherit; }
+.shell :is(.taskTitleText, .taskRecordLink, .todayReviewPoolButton) { position: relative; }
+.shell :is(.taskTitleText, .taskRecordLink, .todayReviewPoolButton)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: auto 0 -2px;
+  height: 1px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0;
+  transition: opacity 125ms ease;
+}
+.shell .todayReviewPoolButton::after { bottom: 1px; }
+.shell :is(.taskTitleButton, .taskRecordLink, .todayReviewPoolButton, .reviewPoolChapter, .poolGroupToggle, .examReviewStageToggle) {
+  transition: color 150ms ease;
+}
+.shell :is(.taskRecordLink, .todayReviewPoolButton) { color: var(--action-ink); }
+.shell :is(.checkButton, .habitCheck) {
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease, transform 160ms var(--ease-out);
+}
+.shell .checkButton:is([aria-pressed], [aria-checked]) { position: relative; font-size: 0; }
+.shell .checkButton:is([aria-pressed], [aria-checked])::after {
+  content: "";
+  position: absolute;
+  width: 6px;
+  height: 11px;
+  margin-top: -2px;
+  color: var(--action-ink);
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  opacity: 0;
+  transform: rotate(45deg) scale(.9);
+  transition: opacity 125ms ease, transform 160ms var(--ease-out);
+}
+.shell .checkButton:is([aria-pressed="true"], [aria-checked="true"])::after {
+  color: var(--on-accent);
+  opacity: 1;
+  transform: rotate(45deg);
+}
+.shell :is(.checkButton[aria-pressed="true"], .reviewPoolCheck[aria-checked="true"], .done > .checkButton, .habitCheck.done) {
+  color: var(--on-accent);
+  border-color: var(--accent);
+  background-color: var(--accent);
+}
+.shell :is(.taskRow, .overviewRow, .habitRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary, .poolCourseHeader) {
+  border-radius: 9px;
+  transition: background-color 150ms ease;
+}
+.shell :is(.taskRow, .overviewRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary, .poolCourseHeader):has(:focus-visible) {
+  background-color: var(--row-wash);
+}
+.shell .reviewPoolDisclosure, .shell .taskMoreActions > summary::after,
+.shell :is(.poolCourseHeader, .todayAutomaticCourse > summary, .overviewAutomaticCourse > summary)::before {
+  transition: transform 180ms var(--ease-out), color 150ms ease;
+}
+.taskMoreActions[open] > summary::after { transform: rotate(180deg); }
+
+.shell .primaryButton, .shell :is(.scopeTabs, .designModeTabs) button.active {
+  color: var(--on-accent);
+  background-image: linear-gradient(155deg, #ffffff0c, transparent 54%, #0000000a);
+  box-shadow: inset 0 1px #ffffff26, 0 2px 5px var(--wash);
+}
+.shell :is(.primaryButton, .softButton, .quickPostponeButton, .cancelTodayButton, .scopeTabs button, .taskMoreActions > summary, .appearanceMenuButton) {
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+}
+.shell :is(.entityCard, .folderCard, .researchCard, .recipeCard, .reviewPoolEntry, .todayGrid .panel) {
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 200ms var(--ease-out);
+}
+.reviewPoolEntryArrow { transition: transform 180ms var(--ease-out); }
+
+/* A printed contour at the card corner echoes the timer, clear of the title. */
+.shell :is(.courseCard, .researchCard, .folderCard, .recipeCard)::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  right: -22px;
+  bottom: -22px;
+  width: min(76%, 260px);
+  height: 125px;
+  color: var(--action-ink);
+  background: repeating-radial-gradient(ellipse 104% 100% at 94% 108%, transparent 0 6px, currentColor 6.6px 7.1px, transparent 7.7px 9px);
+  mask-image: radial-gradient(ellipse 90% 90% at 83% 90%, #000, transparent);
+  opacity: .13;
+  transition: transform 250ms var(--ease-out), opacity 180ms ease;
+}
+.shell :is(.cardOpen, .folderOpen):focus-visible { outline-offset: -4px; border-radius: inherit; }
+
+@media (hover: hover) and (pointer: fine) {
+  .shell .checkButton:enabled:is([aria-pressed="false"], [aria-checked="false"]):hover::after { opacity: .46; }
+  .shell :is(.courseCard, .researchCard, .folderCard, .recipeCard):hover::after { opacity: .28; }
+  .shell :is(.taskRow, .overviewRow, .habitRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary, .poolCourseHeader):hover {
+    background-color: var(--row-wash);
+  }
+  .shell :is(.taskTitleButton, .taskRecordLink, .todayReviewPoolButton, .reviewPoolChapter, .poolGroupToggle, .examReviewStageToggle):enabled:hover {
+    color: var(--action-ink);
+  }
+  .shell .taskTitleButton:enabled:hover > .taskTitleText::after,
+  .shell :is(.taskRecordLink, .todayReviewPoolButton):enabled:hover::after { opacity: .8; }
+  .shell :is(.checkButton, .habitCheck):enabled:hover {
+    border-color: var(--action-ink);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .shell :is(.entityCard, .folderCard, .researchCard, .recipeCard, .reviewPoolEntry):hover {
+    border-color: var(--rim);
+    box-shadow: var(--lift);
+  }
+  .shell :is(.taskMoreActions > summary, .scopeTabs button:not(.active), .appearanceMenuButton):hover {
+    background-color: color-mix(in srgb, var(--accent) 13%, var(--paper));
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .shell :is(.taskTitleText, .taskRecordLink, .todayReviewPoolButton)::after {
+    transform: scaleX(.12);
+    transform-origin: left;
+    transition: transform 180ms var(--ease-out), opacity 125ms ease;
+  }
+  .shell .taskTitleButton:enabled:hover > .taskTitleText::after,
+  .shell :is(.taskRecordLink, .todayReviewPoolButton):enabled:hover::after {
+    transform: scaleX(1);
+  }
+  .shell :is(.primaryButton, .softButton, .quickPostponeButton, .cancelTodayButton):enabled:hover { transform: translateY(-1px); }
+  .shell :is(.entityCard, .researchCard, .folderCard, .recipeCard):has(:is(.cardOpen, .folderOpen):hover),
+  .shell .reviewPoolEntry:enabled:hover { transform: translateY(-2px); }
+  .shell :is(.courseCard, .researchCard, .folderCard, .recipeCard):hover::after { transform: translate(-10px, -8px) rotate(-4deg); }
+  .reviewPoolEntry:hover .reviewPoolEntryArrow { transform: translate(2px, -2px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell :is(.primaryButton, .softButton, .quickPostponeButton, .cancelTodayButton, .scopeTabs button, .appearanceMenuButton):enabled:active,
+  .shell .taskMoreActions > summary:active { transform: scale(.97); }
+  .shell :is(.checkButton, .habitCheck):enabled:active { transform: scale(.9); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .checkButton:is([aria-pressed], [aria-checked])::after { transition: opacity 125ms ease; }
+  .shell :is(.sidebar, .reviewPoolDisclosure), .shell .taskMoreActions > summary::after,
+  .shell :is(.poolCourseHeader, .todayAutomaticCourse > summary, .overviewAutomaticCourse > summary)::before { transition: none; }
+}
+
+/* Keep the original line box and reserved space when a list is empty. */
+.todayEmpty { position: relative; }
+.todayEmpty > svg {
+  position: absolute;
+  left: calc(50% - 44px);
+  top: 26px;
+  color: var(--action-ink);
+  opacity: .72;
+}
+.todayEmpty h2 > span { color: var(--muted); font-weight: 500; font-size: 14px; }
+
+/* A category is a label. Only the nearby actions get a button face on interaction. */
+.shell .todayGrid .taskRowActions .areaTag {
+  position: relative;
+  border-radius: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.todayGrid .taskRowActions .areaTag::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 2px) auto auto 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--action-ink);
+  opacity: .73;
+}
+.shell .todayGrid .taskRowActions .taskMoreActions:not([open]) > summary,
+:root[data-background] .shell .todayGrid .taskRowActions .cancelTodayButton {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+:root[data-background] .shell .todayGrid .taskRowActions .quickPostponeButton {
+  background: var(--wash);
+  color: var(--action-ink);
+}
+.shell .todayGrid .taskRowActions .taskMoreActions:not(.automaticStudyMore) > summary::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-right: 1.4px solid;
+  border-bottom: 1.4px solid;
+  margin-top: -3px;
+  transform: rotate(45deg);
+}
+.shell .todayGrid .taskRowActions .taskMoreActions[open] > summary::after { transform: translateY(3px) rotate(225deg); }
+.shell .todayQuickDelete { transition: color 150ms ease, background-color 150ms ease, transform 160ms var(--ease-out); }
+.shell .todayGrid .taskRow:not(.done) > .checkButton {
+  border-color: color-mix(in srgb, var(--action-ink) 45%, transparent);
+  background: color-mix(in srgb, var(--paper) 42%, transparent);
+}
+.shell :is(.taskRow, .overviewRow).done .taskTitleButton {
+  color: var(--muted);
+  text-decoration: none;
+}
+.shell :is(.taskRow, .overviewRow) .taskTitleText {
+  background: linear-gradient(currentColor,currentColor) left 56% / 0% 1px no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.shell :is(.taskRow, .overviewRow).done .taskTitleText { background-size: 100% 1px; }
+.shell :is(.taskRow, .overviewRow).done .taskTitleButton:hover .taskTitleText::after { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .shell :is(.taskRow, .overviewRow):not(:has(:focus-visible)) .taskTitleText {
+    transition: background-size 180ms var(--ease-out);
+  }
+  .shell :is(.taskRow, .overviewRow).done:not(:has(:focus-visible)) .taskTitleText { transition-delay: 80ms; }
+  .shell .todayQuickDelete:enabled:active { transform: scale(.97); }
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-background] .shell .todayGrid .taskRowActions :is(.quickPostponeButton, .cancelTodayButton):enabled:hover,
+  .shell .todayGrid .taskRowActions .taskMoreActions:not([open]) > summary:hover {
+    color: var(--action-ink);
+    background: var(--accent-wash);
+    box-shadow: inset 0 0 0 1px var(--wash);
+  }
+  .shell .todayQuickDelete:enabled:hover {
+    color: var(--appearance-danger);
+    background: color-mix(in srgb, var(--appearance-danger) 10%, transparent);
+  }
+  .shell .todayGrid .taskRow:not(.done) > .checkButton:enabled:hover { border-color: var(--action-ink); }
+  .shell .todayGrid .taskRow:hover:not(:has(:focus-visible)) { background: transparent; }
+  .shell .todayGrid .taskRow:has(.checkButton:enabled:hover) {
+    background: linear-gradient(90deg, var(--row-wash), transparent 56%);
+  }
+}
+/* Isolate the moving coordinates from the task list. Only the reflection
+   inherits them, and the rim stays brighter than the frost inside the pane. */
+@property --edge-x { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-y { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@property --edge-depth { syntax: "<number>"; inherits: false; initial-value: 0; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root[data-background-gradient] .todayGrid .stack > .panel::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    padding: 1px;
+    border-radius: inherit;
+    pointer-events: none;
+    --edge-x: inherit;
+    --edge-y: inherit;
+    --edge-depth: inherit;
+    --trace: color-mix(in srgb, var(--action-ink) 30%, var(--appearance-flare));
+    --bottom: calc(var(--edge-depth) * 100%);
+    --top-glint: color-mix(in srgb, transparent var(--bottom), var(--trace));
+    --bottom-glint: color-mix(in srgb, var(--trace) var(--bottom), transparent);
+    background:
+      radial-gradient(ellipse 118px 29px at var(--edge-x) 0%, var(--top-glint), transparent),
+      radial-gradient(ellipse 118px 29px at var(--edge-x) 100%, var(--bottom-glint), transparent),
+      radial-gradient(ellipse 232px 145px at var(--edge-x) var(--edge-y), var(--trace), transparent),
+      radial-gradient(ellipse 33% 53% at var(--edge-x) 0%, var(--top-glint), transparent),
+      radial-gradient(ellipse 33% 53% at var(--edge-x) 100%, var(--bottom-glint), transparent);
+    mask: linear-gradient(#000c, #000000ef 15px, #000000f6 70px, #000000f6 calc(100% - 70px), #000000ef calc(100% - 15px), #000c) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    opacity: 0;
+    transition: opacity 180ms ease;
+  }
+  :root[data-background-gradient] .todayGrid .stack > .panel[data-lit]::before { opacity: min(92%, calc(var(--light-card) * 1.23)); }
+}
+
+/* Mounted overlays never delay dismissal or focus restoration. */
+.shell :is(.taskMoreActions[open] > div, .poolActionList, .appearanceMenuPanel) {
+  transform-origin: top right;
+  transition: opacity 150ms ease, transform 180ms var(--ease-out);
+}
+.shell .taskDetailPage .taskMoreActions > div { transform-origin: top left; }
+.shell :is(.reviewPoolDialog[open], .dialogScrim > .appDialog) {
+  transition: opacity 180ms ease, transform 220ms var(--ease-out);
+}
+@starting-style {
+  .shell :is(.taskMoreActions[open] > div, .poolActionList, .appearanceMenuPanel, .reviewPoolDialog[open], .dialogScrim > .appDialog) { opacity: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .shell :is(.taskMoreActions[open] > div, .poolActionList, .appearanceMenuPanel) { transform: scale(.96); }
+    .shell :is(.reviewPoolDialog[open], .dialogScrim > .appDialog) { transform: scale(.97); }
+  }
+}

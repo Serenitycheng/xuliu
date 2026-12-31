@@ -46,12 +46,18 @@ export function detachRemovedParents<T extends { id: string; parentId?: string; 
   });
 }
 
-export function deleteWorkTarget<S extends { tasks: { id: string; parentId?: string; parentMilestoneId?: string }[]; milestones: { id: string }[]; timeEntries: TimeEntry[] }>(state: S, target: WorkTarget): S {
+type WorkState = { tasks: { id: string; parentId?: string; parentMilestoneId?: string }[]; milestones: { id: string }[]; timeEntries: TimeEntry[] };
+
+export function deleteWorkTarget<S extends WorkState>(state: S, target: WorkTarget): S {
+  return deleteWorkTargets(state, target.kind, new Set([target.id]));
+}
+
+export function deleteWorkTargets<S extends WorkState>(state: S, kind: WorkTarget["kind"], ids: ReadonlySet<string>): S {
   const next = {
     ...state,
-    tasks: target.kind === "task" ? state.tasks.filter((task) => task.id !== target.id) : state.tasks,
-    milestones: target.kind === "milestone" ? state.milestones.filter((node) => node.id !== target.id) : state.milestones,
-    timeEntries: state.timeEntries.filter((entry) => !entryMatches(entry, target)),
+    tasks: kind === "task" ? state.tasks.filter((task) => !ids.has(task.id)) : state.tasks,
+    milestones: kind === "milestone" ? state.milestones.filter((node) => !ids.has(node.id)) : state.milestones,
+    timeEntries: state.timeEntries.filter((entry) => (entry.targetKind ?? "task") !== kind || !ids.has(entry.taskId)),
   };
   return { ...next, tasks: detachRemovedParents(state, next) };
 }

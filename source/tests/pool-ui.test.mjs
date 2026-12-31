@@ -8,6 +8,7 @@ import ts from "typescript";
 import * as coursePool from "../lib/course-review-pool.ts";
 import * as chapter from "../lib/review-chapter.ts";
 import * as examPool from "../lib/exam-review-pool.ts";
+import * as poolToday from "../lib/pool-today.ts";
 import * as taskProgress from "../lib/task-progress.ts";
 import * as keyboard from "../app/form-keyboard.ts";
 
@@ -25,6 +26,8 @@ function loadComponent(file, dependencies) {
 }
 
 const learning = loadComponent("../app/CourseReviewPool.tsx", {
+  "../lib/pool-today": poolToday,
+  "./PoolStageDeletion": loadComponent("../app/PoolStageDeletion.tsx", { "../lib/review-chapter": chapter }),
   "../lib/course-review-pool": coursePool, "../lib/review-chapter": chapter, "./form-keyboard": keyboard,
 });
 const exams = loadComponent("../app/ExamReviewPool.tsx", {
@@ -43,7 +46,9 @@ test("knowledge pool renders active stage and compact actions without a stage ar
     isCourseVisible: () => true, onChange: noop, onCreate: noop, onMove: noop, onDelete: noop, onClose: noop,
   }));
   assert.match(markup, /管理学习阶段：矩阵/);
+  assert.match(markup, /批量删除阶段/);
   assert.match(markup, /管理小任务：阅读资料/);
+  assert.match(markup, /取消今天整个阶段：线性代数 矩阵/);
   assert.match(markup, /删除阶段/);
   assert.match(markup, /<details class="poolNote"><summary>备注<\/summary>/);
   assert.doesNotMatch(markup, /归档学习阶段|已归档学习阶段|归档阶段|历史阶段独有标题/);
@@ -57,9 +62,11 @@ test("exam pool displays meaningful stage metadata and omits retained stages and
     events: [event], tasks: [task, history], courses: [{ id: "course", title: "线性代数" }], today, readOnly: false,
     initialEventId: event.id, initialStageId: task.id, onClose: noop, onChange: noop, onCreateExam: noop,
     onEditExam: noop, onToggleExam: noop, onExcludeExam: noop, onCreateTask: noop, onEditTask: noop,
-    onToggleTask: noop, onPlanToday: noop, onCancelToday: noop, onDeleteTask: noop, onChangeSteps: noop,
+    onToggleTask: noop, onPlanStages: noop, onDeleteTask: noop, onChangeSteps: noop,
   }));
   assert.match(markup, /管理训练阶段：模拟卷/);
+  assert.match(markup, /取消今天整个阶段：期末考试 · 模拟卷/);
+  assert.match(markup, /批量删除阶段/);
   assert.match(markup, /管理考试：期末考试/);
   assert.match(markup, /移出考试池/);
   assert.match(markup, /删除阶段/);
@@ -83,7 +90,22 @@ test("grouped stages retain today's context and read-only controls stay hidden",
     isCourseVisible: () => true, onChange: noop, onCreate: noop, onMove: noop, onDelete: noop, onClose: noop };
   const markup = renderToStaticMarkup(createElement(learning.CourseReviewPoolDialog, props));
   assert.match(markup, /第一轮.*1\/1 阶段.*矩阵.*阅读资料/);
-  assert.doesNotMatch(markup, /其他考试|管理大阶段|＋ 大阶段|所属大阶段/);
+  assert.match(markup, /大阶段已完成/);
+  assert.doesNotMatch(markup, /其他考试|管理大阶段|＋ 大阶段|所属大阶段|批量删除阶段|poolPlanButton/);
   const daily = renderToStaticMarkup(createElement(learning.ReviewPoolToday, { ...props, onOpenItem: noop }));
   assert.match(daily, /线代 · 第一轮 · 矩阵 · 阅读资料/);
+});
+
+test("group today actions distinguish partial selections, empty groups and unfinished work", () => {
+  const group = { id: "parent", course: "线代", title: "第一轮" };
+  const item = { id: "one", course: "线代", chapter: "矩阵", done: false, progress: 0, note: "", sources: [],
+    steps: [step, { id: "next", title: "计算", done: false }], poolGroupId: group.id };
+  const markup = renderToStaticMarkup(createElement(learning.CourseReviewPoolDialog, {
+    groups: [group, { ...group, id: "empty", title: "第二轮" }], items: [item], courseNames: ["线代"], today, readOnly: false,
+    isCourseVisible: () => true, onChange: noop, onCreate: noop, onMove: noop, onDelete: noop, onClose: noop,
+  }));
+  assert.match(markup, /今天学整个大阶段：第一轮/);
+  assert.match(markup, /今天学整个阶段：线代 矩阵/);
+  assert.equal((markup.match(/补齐今天/g) ?? []).length, 2);
+  assert.doesNotMatch(markup, /大阶段已完成|今天学整个大阶段：第二轮/);
 });

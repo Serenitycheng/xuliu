@@ -1,6 +1,8 @@
-import { groupsForTarget, withPoolGroup, type PoolGroup, type PoolTarget, createReviewPoolItem, createReviewPoolStep, editReviewPoolItem, reviewPoolCourseVisibility, sameReviewCourse, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "./course-review-pool.ts";
-import { isExamReviewEvent, type ExamReviewEvent, type ExamReviewTask } from "./exam-review-pool.ts";
+import { groupsForTarget, withPoolGroup, type PoolGroup, type PoolTarget, createReviewPoolItem, createReviewPoolStep, editReviewPoolItem, applyReviewPoolProgress, reviewPoolCourseVisibility, sameReviewCourse, type CourseReviewPool, type ReviewPoolItem, type ReviewPoolStep } from "./course-review-pool.ts";
+import { localDateKey } from "./finance.ts";
+import { isExamReviewEvent, updateExamStageSteps, type ExamReviewEvent, type ExamReviewTask } from "./exam-review-pool.ts";
 import type { PoolImportPlan, PoolImportStep } from "./pool-import-script.ts";
+import { matchPoolImport, type PoolMatchChoices } from "./pool-matching.ts";
 import { reviewChapterKey } from "./review-chapter.ts";
 
 type TrainingTask = ExamReviewTask & { requirements?: string; parentId?: string; parentMilestoneId?: string };
@@ -12,9 +14,9 @@ export type PoolImportWorkspace = {
   timeEntries?: { taskId: string; targetKind?: "task" | "milestone" }[];
 };
 export type PoolImportTarget = PoolTarget;
-export type PoolImportMode = "add" | "update" | "sync";
+export type PoolImportMode = "add" | "merge" | "update" | "sync";
 
-type ImportStage = PoolImportPlan["stages"][number] & { groupId?: string | null };
+type ImportStage = PoolImportPlan["stages"][number] & { groupId?: string | null; createUngrouped?: boolean };
 type FlatPlan = Omit<PoolImportPlan, "stages"> & { stages: ImportStage[] };
 type ImportRow = { groupId?: string; title: string; status: string; created: boolean; added: string[]; changes?: string[]; archivedSteps?: number; deletedSteps?: number };
 
@@ -67,6 +69,13 @@ function findStage<T extends { id: string; poolGroupId?: string }>(items: T[], l
     const byId = stage.id && items.find((item) => item.id === stage.id);
     items = items.filter((item) => item === byId || item.poolGroupId === (stage.groupId ?? undefined));
   }
+  if (stage.createUngrouped) {
+    const name = reviewChapterKey(stage.title);
+    if (items.some((item) => reviewChapterKey(label(item)) === name)) {
+      throw new Error(`未分组中已有「${stage.title}」，请选择原阶段或换一个名称。`);
+    }
+    return undefined;
+  }
   const visibleTitles = new Set(items.filter((item) => !isHidden(item)).map((item) => reviewChapterKey(label(item))));
   const candidates = items.filter((item) => !isHidden(item) || item.id === stage.id || !visibleTitles.has(reviewChapterKey(label(item))));
   const exact = findByTitle(candidates, label, stage);
@@ -82,7 +91,39 @@ function stepHasHistory(step: ReviewPoolStep) {
   return Boolean(step.archived || step.done || step.selectedDate || step.completedDate);
 }
 
-function updateSteps(existing: ReviewPoolStep[], drafts: PoolImportStep[], uid: () => string, prune = false) {
+// Replace only the positions occupied by the imported siblings. Unmentioned
+// entries, other courses and ordinary tasks stay in their existing slots.
+function orderImported<T extends { id: string }>(items: T[], ordered: T[]) {
+  const ids = new Set(ordered.map((item) => item.id));
+  let i = 0;
+  return items.map((item) => ids.has(item.id) ? ordered[i++] : item);
+}
+
+function orderImportedStages<T extends { id: string; poolGroupId?: string }>(items: T[], ids: Set<string>) {
+  if (ids.size < 2) return { ordered: items, reordered: false };
+  const records = new Map(items.map((item) => [item.id, item]));
+  const siblings = new Map<string | undefined, T[]>();
+  for (const id of ids) {
+    const item = records.get(id)!;
+    const entries = siblings.get(item.poolGroupId) ?? [];
+    entries.push(item);
+    siblings.set(item.poolGroupId, entries);
+  }
+  const positions = new Map<string | undefined, number>();
+  let reordered = false;
+  const ordered = items.map((item) => {
+    if (!ids.has(item.id)) return item;
+    const index = positions.get(item.poolGroupId) ?? 0;
+    positions.set(item.poolGroupId, index + 1);
+    const next = siblings.get(item.poolGroupId)![index];
+    if (item.id !== next.id) reordered = true;
+    return next;
+  });
+  return { ordered, reordered };
+}
+
+function updateSteps(existing: ReviewPoolStep[], drafts: PoolImportStep[], uid: () => string, mode: PoolImportMode) {
+  const prune = mode === "sync";
   const active: ReviewPoolStep[] = [];
   const created: ReviewPoolStep[] = [];
   const changes: string[] = [];
@@ -113,6 +154,9 @@ function updateSteps(existing: ReviewPoolStep[], drafts: PoolImportStep[], uid: 
   const originalIds = new Set(originalOrder);
   const nextOrder = active.filter((step) => originalIds.has(step.id)).map((step) => step.id);
   if (nextOrder.some((id, index) => id !== originalOrder[index])) changes.push("调整小任务顺序");
+  if (mode === "merge") {
+    return { steps: orderImported([...existing, ...created], active), added: created.map((step) => step.title), changes, archivedSteps, deletedSteps };
+  }
   const archived = existing.filter((step) => !used.has(step.id)).flatMap((step) => {
     if (step.archived) return [step];
     if (prune && !stepHasHistory(step)) {
@@ -134,10 +178,11 @@ function stageImport(stage: ImportStage, existing: { title: string; note?: strin
   const current = existing?.steps ?? [];
   const drafts = stage.steps ?? [];
   const { steps, added, changes = [], archivedSteps = 0, deletedSteps = 0 } = mode !== "add" && stage.steps !== undefined
-    ? updateSteps(current, drafts, uid, mode === "sync")
+    ? updateSteps(current, drafts, uid, mode)
     : addSteps(current, drafts.map((step) => typeof step === "string" ? step : step.title), uid);
   const title = shouldUpdate && (stage.previousTitle || stage.id || mode === "sync") ? stage.title : existing?.title ?? stage.title;
-  const note = shouldUpdate && stage.note !== undefined ? stage.note : existing ? existing.note : stage.note ?? "";
+  const preserveNote = mode === "merge" && existing?.note?.trim();
+  const note = shouldUpdate && !preserveNote && stage.note !== undefined ? stage.note : existing ? existing.note : stage.note ?? "";
   if (existing && title !== existing.title) changes.unshift(`阶段改名「${existing.title}」→「${title}」`);
   if (existing && (note ?? "") !== (existing.note ?? "")) changes.push(note ? "更新阶段备注" : "清空阶段备注");
   return { title, note, steps, added, changes, archivedSteps, deletedSteps };
@@ -246,7 +291,7 @@ function summarizeImport(rows: ImportRow[], reordered = false) {
   const steps = rows.reduce((count, row) => count + row.added.length, 0);
   const archivedStages = rows.filter((row) => row.status === "移出计划").length;
   const deletedStages = rows.filter((row) => row.status === "删除阶段").length;
-  const updated = rows.filter((row) => !row.created && row.status !== "移出计划" && row.status !== "删除阶段" && row.changes?.length).length;
+  const updated = rows.filter((row) => !row.created && row.status !== "移出计划" && row.status !== "删除阶段" && (row.changes?.length || row.added.length)).length;
   const archivedSteps = rows.reduce((count, row) => count + (row.archivedSteps ?? 0), 0);
   const deletedSteps = rows.reduce((count, row) => count + (row.deletedSteps ?? 0), 0);
   return { rows, stages, steps, updated, archivedStages, deletedStages, archivedSteps, deletedSteps, reordered,
@@ -332,21 +377,22 @@ export function exportPoolImportPlan(workspace: PoolImportWorkspace, target: Poo
 function prepareStages(workspace: PoolImportWorkspace, plan: FlatPlan, target: PoolImportTarget, uid: () => string, mode: PoolImportMode = "add") {
   if (mode === "sync") return preparePoolSync(workspace, plan, target, uid);
   if (mode === "add" && plan.stages.some((stage) => stage.id || stage.previousTitle || stage.steps?.some((step) => typeof step !== "string"))) {
-    throw new Error("脚本包含编号或改名，请选择「更新已有阶段」或「同步完整计划」。");
+    throw new Error("脚本包含编号或改名，请选择「增量更新」或「同步完整计划」。");
   }
   const pool = workspace.reviewPool ?? { version: 1 as const, items: [] };
   const items = [...pool.items];
   const tasks = [...workspace.tasks];
   const rows: ImportRow[] = [];
   const importedIds = new Set<string>();
+  const today = localDateKey();
   if (target.kind === "learning") {
     const course = target.course.trim();
     if (!course) throw new Error("请选择或填写课程。");
     if (!reviewPoolCourseVisibility(workspace.courses)(course)) throw new Error("该课程已结课。");
     for (const stage of plan.stages) {
       const existing = findStage(items.filter((item) => sameReviewCourse(item.course, course)), (item) => item.chapter, stage, (item) => Boolean(item.archived));
-      if (mode === "update" && existing && importedIds.has(existing.id)) throw new Error(`同一阶段「${existing.chapter}」在导入列表中重复。`);
-      if (existing?.archived || existing?.done) {
+      if (mode !== "add" && existing && importedIds.has(existing.id)) throw new Error(`同一阶段「${existing.chapter}」在导入列表中重复。`);
+      if (existing?.archived || existing?.done && mode === "add") {
         rows.push({ groupId: existing.poolGroupId, title: existing.chapter, status: existing.archived ? "历史记录（完整同步可重新加入）" : "已完成，保留", created: false, added: [] });
         continue;
       }
@@ -362,18 +408,24 @@ function prepareStages(workspace: PoolImportWorkspace, plan: FlatPlan, target: P
         if (added.length || changes.length) {
           const moved = withPoolGroup(existing, groupId);
           const item = title === existing.chapter ? moved : editReviewPoolItem(items.map((entry) => entry === existing ? moved : entry), existing.id, { course: existing.course, chapter: title });
-          items[items.indexOf(existing)] = { ...item, note: note ?? "", ...(steps.length && { steps }) };
+          const next = { ...item, note: note ?? "" };
+          if (steps.length && stage.steps !== undefined) {
+            const updated = applyReviewPoolProgress(next, { steps }, today);
+            if (updated.done !== item.done) changes.push(updated.done ? "阶段全部完成" : "新增未完成内容，重新打开阶段");
+            if (item.selectedDate && !updated.selectedDate) changes.push("将阶段安排转入小任务");
+            items[items.indexOf(existing)] = updated;
+          } else items[items.indexOf(existing)] = next;
         }
       }
-      rows.push({ groupId, title, status: existing ? changes.length ? "更新阶段" : "已有阶段" : "新建阶段", created: !existing, added, changes, archivedSteps });
+      rows.push({ groupId, title, status: existing ? changes.length || added.length ? "更新阶段" : "已有阶段" : "新建阶段", created: !existing, added, changes, archivedSteps });
     }
   } else {
     const exam = workspace.milestones.find((event) => event.id === target.eventId);
     if (!exam || exam.done || !isExamReviewEvent(exam)) throw new Error("请选择一个未结束的考试。");
     for (const stage of plan.stages) {
       const existing = findStage(tasks.filter((task) => task.examEventId === exam.id), (task) => task.title, stage, (task) => Boolean(task.examArchived));
-      if (mode === "update" && existing && importedIds.has(existing.id)) throw new Error(`同一阶段「${existing.title}」在导入列表中重复。`);
-      if (existing?.examArchived || existing?.done) {
+      if (mode !== "add" && existing && importedIds.has(existing.id)) throw new Error(`同一阶段「${existing.title}」在导入列表中重复。`);
+      if (existing?.examArchived || existing?.done && mode === "add") {
         rows.push({ groupId: existing.poolGroupId, title: existing.title, status: existing.examArchived ? "历史记录（完整同步可重新加入）" : "已完成，保留", created: false, added: [] });
         continue;
       }
@@ -393,22 +445,40 @@ function prepareStages(workspace: PoolImportWorkspace, plan: FlatPlan, target: P
         importedIds.add(id);
       } else {
         importedIds.add(existing.id);
-        if (added.length || changes.length) tasks[tasks.indexOf(existing)] = { ...withPoolGroup(existing, groupId), title, requirements: note, ...(steps.length && { examSteps: steps }) };
+        if (added.length || changes.length) {
+          const next = { ...withPoolGroup(existing, groupId), title, requirements: note };
+          if (steps.length && stage.steps !== undefined) {
+            const updated = updateExamStageSteps(next, steps, today, uid);
+            if (updated.done !== existing.done) changes.push(updated.done ? "阶段全部完成" : "新增未完成内容，重新打开阶段");
+            if (existing.examSelectedDate && !updated.examSelectedDate) changes.push("将阶段安排转入小任务");
+            tasks[tasks.indexOf(existing)] = updated;
+          } else tasks[tasks.indexOf(existing)] = next;
+        }
       }
-      rows.push({ groupId, title, status: existing ? changes.length ? "更新阶段" : "已有阶段" : "新建阶段", created: !existing, added, changes, archivedSteps });
+      rows.push({ groupId, title, status: existing ? changes.length || added.length ? "更新阶段" : "已有阶段" : "新建阶段", created: !existing, added, changes, archivedSteps });
     }
   }
-  return { ...summarizeImport(rows), patch: target.kind === "learning" ? { reviewPool: { ...pool, items } } : { tasks } };
+  if (target.kind === "learning") {
+    const { ordered, reordered } = orderImportedStages(items, mode === "add" ? new Set() : importedIds);
+    return { ...summarizeImport(rows, reordered), patch: { reviewPool: { ...pool, items: ordered } } };
+  }
+  const { ordered, reordered } = orderImportedStages(tasks, mode === "add" ? new Set() : importedIds);
+  return { ...summarizeImport(rows, reordered), patch: { tasks: ordered } };
 }
 
 /** Resolve parents before touching stages. A legacy flat plan leaves membership intact. */
-export function preparePoolImport(workspace: PoolImportWorkspace, plan: PoolImportPlan, target: PoolImportTarget, uid: () => string, mode: PoolImportMode = "add") {
+export function preparePoolImport(workspace: PoolImportWorkspace, input: PoolImportPlan, target: PoolImportTarget, uid: () => string,
+  mode: PoolImportMode = "add", choices: PoolMatchChoices = {}) {
+  const matching = mode === "merge" || mode === "update"
+    ? matchPoolImport(exportPoolImportPlan(workspace, target), input, choices) : undefined;
+  if (matching?.unresolved) throw new Error("同名阶段归属不明确，请指定原阶段或选择新建。");
+  const plan = matching?.plan ?? input;
   const pool = workspace.reviewPool ?? { version: 1 as const, items: [] };
   const current = groupsForTarget(pool.groups, target);
   const next = mode === "sync" && plan.groups ? [] : [...current];
   const groupChanges: string[] = [];
   const stages: ImportStage[] = [];
-  const scoped = target.kind === "learning"
+  const scoped = mode !== "sync" ? [] : target.kind === "learning"
     ? pool.items.filter((item) => sameReviewCourse(item.course, target.course)).map((item) => ({ id: item.id, title: item.chapter, poolGroupId: item.poolGroupId, hidden: item.archived }))
     : workspace.tasks.filter((task) => task.examEventId === target.eventId).map((task) => ({ id: task.id, title: task.title, poolGroupId: task.poolGroupId, hidden: task.examArchived }));
   const used = new Set<string>();
@@ -432,14 +502,27 @@ export function preparePoolImport(workspace: PoolImportWorkspace, plan: PoolImpo
     else next.push(group);
     stages.push(...draft.stages.map((stage) => ({ ...stage, groupId: id })));
   }
+  if (plan.groups && matching) {
+    const byId = new Map(next.map((group) => [group.id, group]));
+    const ordered = orderImported(next, [...used].map((id) => byId.get(id)!));
+    if (ordered.some((entry, i) => entry.id !== next[i].id)) {
+      groupChanges.push("调整大阶段顺序");
+      next.splice(0, next.length, ...ordered);
+    }
+  }
   if (plan.groups && mode === "sync") {
     for (const group of current) if (!used.has(group.id)) groupChanges.push(`移除大阶段「${group.title}」`);
     const before = current.filter((group) => used.has(group.id));
     if (next.filter((group) => allIds.has(group.id)).some((group, i) => before[i]?.id !== group.id)) groupChanges.push("调整大阶段顺序");
   }
-  stages.push(...plan.stages.map((stage) => plan.groups ? { ...stage, groupId: null } : stage));
+  // A flat list normally searches every group and keeps the matched parent.
+  // Explicit creation must bypass that search, even with several namesakes.
+  plan.stages.forEach((stage, index) => {
+    const createUngrouped = !!matching && !plan.groups && !stage.id && !stage.previousTitle && choices["stage-" + index] === "";
+    stages.push(plan.groups || createUngrouped ? { ...stage, groupId: null, createUngrouped } : stage);
+  });
   if (!stages.length && mode === "sync" && scoped.some((item) => !item.hidden)) throw new Error("完整同步至少需要一个阶段，避免清空已有计划。");
-  if (plan.groups && mode !== "add") {
+  if (plan.groups && mode === "sync") {
     // Reserve explicit IDs and same-parent matches first. Only an unambiguous
     // remaining title may move a record, never its position in the plan.
     const reserved = new Set(stages.map((stage) => stage.id).filter(Boolean));
@@ -462,8 +545,7 @@ export function preparePoolImport(workspace: PoolImportWorkspace, plan: PoolImpo
     }
     for (const [key, matches] of candidates) {
       const drafts = byTitle.get(key)!;
-      const remaining = matches.filter((item) => (mode === "sync" || !item.poolGroupId)
-        && !drafts.some((stage) => (stage.groupId ?? undefined) === item.poolGroupId));
+      const remaining = matches.filter((item) => !drafts.some((stage) => (stage.groupId ?? undefined) === item.poolGroupId));
       const destinations = drafts.filter((stage) => !matches.some((item) => item.poolGroupId === (stage.groupId ?? undefined)));
       if (!remaining.length || !destinations.length) continue;
       if (remaining.length !== 1 || destinations.length !== 1) throw new Error("同名阶段归属不明确，请使用导出的阶段 id。");
@@ -476,7 +558,7 @@ export function preparePoolImport(workspace: PoolImportWorkspace, plan: PoolImpo
     const groupId = row.groupId;
     return { ...row, group: groupId ? labels.get(groupId) : plan.groups ? "未分组" : undefined };
   });
-  const summary = { ...result, rows, groupChanges, hasChanges: result.hasChanges || groupChanges.length > 0 };
+  const summary = { ...result, rows, groupChanges, matches: matching?.matches ?? [], hasChanges: result.hasChanges || groupChanges.length > 0 };
   if (!groupChanges.length) return summary;
   const groups = replaceScope(pool.groups ?? [], (group) => current.includes(group), next);
   if (groups.length > 2000 || next.length > 500) throw new Error("大阶段数量超出上限。");

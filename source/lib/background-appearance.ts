@@ -39,18 +39,19 @@ export function normalizeBackgroundSettings(value: unknown): BackgroundSettings 
   return { ...normalizeBackground(value), gradient };
 }
 
-const rgb = (color: string) => [1, 3, 5].map((index) => parseInt(color.slice(index, index + 2), 16));
-const mix = (base: string, target: string, amount: number) => {
+export const rgb = (color: string) => [1, 3, 5].map((index) => parseInt(color.slice(index, index + 2), 16));
+export const mix = (base: string, target: string, amount: number) => {
   const targetRgb = rgb(target);
   return "#" + rgb(base).map((value, index) => Math.round(value * (1 - amount) + targetRgb[index] * amount).toString(16).padStart(2, "0")).join("");
 };
-const luminance = (color: string) => rgb(color).map((value) => value / 255).map((value) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+export const linearChannel = (value: number) => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4;
+export const luminance = (color: string) => rgb(color).map((value) => linearChannel(value / 255)).reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
 const contrastRatio = (first: number, second: number) => (Math.max(first, second) + .05) / (Math.min(first, second) + .05);
 export function backgroundContrast(first: string, second: string) {
   return contrastRatio(luminance(first), luminance(second));
 }
 
-function readable(color: string, surfaceLuminances: number[], minimum: number, foreground: string) {
+export function readable(color: string, surfaceLuminances: number[], minimum: number, foreground: string) {
   for (let step = 0; step <= 20; step++) {
     const candidate = mix(color, foreground, step / 20);
     const candidateLuminance = luminance(candidate);
@@ -59,10 +60,14 @@ function readable(color: string, surfaceLuminances: number[], minimum: number, f
   return foreground;
 }
 
+export function backgroundColor(settings: BackgroundPreference) {
+  return settings.mode === "light" ? "#f4f5f2" : settings.mode === "dark" ? "#171c20" : settings.color;
+}
+
 export function backgroundPalette(preference: BackgroundPreference, accent = "#718c7c", gradient = false) {
   const settings = normalizeBackground(preference);
   if (settings.mode === "light" && !gradient) return null;
-  const background = settings.mode === "light" ? "#f4f5f2" : settings.mode === "dark" ? "#171c20" : settings.color;
+  const background = backgroundColor(settings);
   const dark = backgroundContrast("#ffffff", background) >= backgroundContrast("#000000", background);
   const surfaceTarget = dark && luminance(background) > .10 ? "#000000" : "#ffffff";
   const paper = mix(background, surfaceTarget, dark ? .045 : .88);
@@ -77,10 +82,18 @@ export function backgroundPalette(preference: BackgroundPreference, accent = "#7
     ? readable(mix(gradientTint, themeColor, .26), [foregroundLuminance], 4.5, gradientTint)
     : background;
   const surfaces = [background, paper, soft, gradientTint, gradientAccent].map(luminance);
-  const text = readable(dark ? "#e9edf0" : "#28312c", surfaces, 4.5, foreground);
   return {
-    background, paper, soft, dark, text, gradientTint, gradientAccent,
+    background, paper, soft, dark, gradientTint, gradientAccent,
     sidebar: mix(background, dark ? "#000000" : "#ffffff", dark ? .08 : .38),
+    ...surfaceInk(background, themeColor, dark, surfaces),
+  };
+}
+
+export function surfaceInk(background: string, themeColor: string, dark: boolean, surfaces: number[], preferred?: string) {
+  const foreground = dark ? "#ffffff" : "#000000";
+  const text = readable(preferred ?? (dark ? "#e9edf0" : "#28312c"), surfaces, 4.5, foreground);
+  return {
+    text,
     muted: readable(mix(text, background, .34), surfaces, 4.5, foreground),
     faint: readable(mix(text, background, .44), surfaces, 4.5, foreground),
     line: mix(text, background, .78),

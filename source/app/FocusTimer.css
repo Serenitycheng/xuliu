@@ -1,5 +1,81 @@
 .pomodoroPanel h2 { margin: 0; color: inherit; font-size: 15px; }
 .pomodoroPanel .timerActions { grid-template-columns: 1fr 1fr; }
 .pomodoroPanel .timerValue { margin: 28px 0; }
-.pomodoroPanel .focusMessage { color: rgba(255,255,255,.9); }
 .miniStats.withoutTime, .reviewSummary.withoutTime { grid-template-columns: repeat(2,minmax(0,1fr)); }
+
+/* Let the idle timer use the same paper as the rest of the workspace. */
+.shell .panel.pomodoroPanel {
+  position: relative;
+  isolation: isolate;
+  text-align: center;
+  color: var(--text);
+  border-color: var(--line);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.timerScene {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.timerScene::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse 90% 95% at 0 80%, var(--appearance-cold),transparent),
+    radial-gradient(ellipse 85% 110% at 98% 10%, var(--appearance-warm),transparent);
+  transition: opacity 200ms ease;
+}
+.pomodoroPanel[data-running="true"] .timerScene::before { opacity: calc(var(--light-card) * .29); }
+.timerScene svg {
+  position: absolute;
+  inset: 0 -6% auto;
+  width: 112%;
+  height: 192px;
+  color: var(--action-ink);
+  opacity: .19;
+  mask-image: linear-gradient(90deg, #000, #0001 40%, #0001 58%, #000);
+  transition: opacity 200ms ease;
+}
+.timerLight {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: radial-gradient(ellipse 42% 50%, color-mix(in srgb,var(--appearance-flare) 23%,transparent), transparent);
+  transition: opacity 200ms ease;
+}
+.pomodoroPanel[data-running="true"] .timerScene svg { opacity: .45; }
+.shell .pomodoroPanel .timerValue {
+  color: color-mix(in srgb, var(--action-ink) 46%, var(--muted));
+  letter-spacing: -.035em;
+  font-weight: 650;
+  transition: color 200ms ease;
+}
+.shell .pomodoroPanel[data-running="true"] .timerValue { color: var(--text); }
+.shell .pomodoroPanel .focusSettings { border-color: var(--line); }
+.shell .pomodoroPanel :is(.focusSettings summary, .focusSettings label, .focusSettings p, .focusMessage) { color: var(--muted); }
+.shell .panel.pomodoroPanel .primaryButton { color: var(--on-accent); background: var(--accent); box-shadow: inset 0 1px #fff2; }
+:root[data-background] .shell .panel.pomodoroPanel[data-running="false"] .primaryButton {
+  color: var(--action-ink);
+  background: color-mix(in srgb, var(--action-ink) var(--light-tint), var(--paper));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--action-ink) 24%, transparent);
+}
+:root .shell .panel.pomodoroPanel .softButton {
+  color: var(--text);
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.shell .pomodoroPanel :focus-visible { outline-color: var(--action-ink); }
+@media (hover: hover) and (pointer: fine) {
+  :root[data-background] .shell .panel.pomodoroPanel[data-running="false"] .primaryButton:enabled:hover { color: var(--on-accent); background: var(--accent); }
+  .shell .panel.pomodoroPanel .primaryButton:enabled:hover { box-shadow: 0 3px 12px color-mix(in srgb,var(--accent) 22%,transparent); }
+  :root .shell .panel.pomodoroPanel .softButton:enabled:hover { background: var(--accent-wash); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .pomodoroPanel:hover .timerLight { opacity: var(--light-card); }
+  .pomodoroPanel[data-running="false"]:hover .timerScene svg { opacity: .32; }
+}

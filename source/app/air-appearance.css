@@ -1,0 +1,176 @@
+/* Keep the switch available on both finishes, including when gradients are off. */
+.shell .appearanceSwitch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--appearance-header-detail);
+  background: transparent;
+  font-size: 13px;
+}
+.shell .appearanceSwitch:is(:hover, :focus-visible) { background: var(--wash); color: var(--text); }
+.localSky .lightPreview {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin: 0;
+  border-radius: 12px;
+  accent-color: var(--action-ink);
+  cursor: ew-resize;
+}
+.paletteStrip.airPalettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; }
+.paletteStrip.airPalettes button { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; }
+.paletteStrip.airPalettes button[aria-pressed="true"] { background: var(--accent-wash); box-shadow: none; }
+
+:root[data-finish="air"] .shell {
+  --shadow: var(--surface-shadow);
+  --row-wash: color-mix(in srgb, var(--accent) 5%, transparent);
+}
+:root[data-finish="air"] .shell .pageHead { border-color: var(--line); }
+:root[data-finish="air"] .shell :is(.panel, .entityCard, .researchCard, .folderCard, .recipeCard, .miniStats > div) {
+  background: var(--paper);
+  border-color: transparent;
+  box-shadow: var(--surface-shadow);
+}
+:root[data-finish="air"] .shell :is(.countChip, .statusPill) { background: transparent; color: var(--muted); }
+:root[data-finish="air"] .shell .brandMark {
+  color: transparent;
+  background: url("/icons/xuliu.svg") center / contain no-repeat;
+  box-shadow: none;
+}
+:root[data-finish="air"] .shell .navButton.active {
+  color: var(--action-ink);
+  background: var(--appearance-selected);
+  box-shadow: none;
+}
+:root[data-finish="air"] .shell .navButton.active > span { background: transparent; box-shadow: none; color: inherit; }
+:root[data-finish="air"] .shell .navHighlight { box-shadow: none; }
+:root[data-finish="air"] .shell .sidebar { border-color: transparent; scrollbar-width: thin; }
+:root[data-finish="air"] .shell :is(.pageHeadActions > .softButton, .appearanceMenuButton) {
+  border-color: transparent;
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--appearance-shadow) 6%, transparent);
+}
+:root[data-finish="air"] .shell .appearanceMenuPanel {
+  border-color: var(--line);
+  box-shadow: 0 2px 6px #0001, 0 14px 44px color-mix(in srgb, var(--appearance-shadow) 18%, transparent);
+}
+:root[data-finish="air"] .shell .todayGrid :is(.taskRow:not(.done) > .checkButton, .habitCheck:not(.done), .checkButton[aria-checked="false"]) {
+  background: transparent;
+  border-color: var(--line-strong);
+}
+:root[data-finish="air"] .shell .todayGrid :is(.habitCheck.done, .checkButton[aria-checked="true"], .done > .checkButton) {
+  color: var(--on-accent);
+  border-color: var(--accent);
+  background: var(--accent);
+}
+:root[data-finish="air"] .shell .pomodoroPanel .timerValue { color: var(--appearance-clock); }
+:root[data-finish="air"] .shell .pomodoroPanel[data-running="true"] .timerValue { color: var(--appearance-clock-on); }
+:root[data-finish="air"] .shell .panel.pomodoroPanel[data-running="false"] .primaryButton:not(:hover, :focus-visible) {
+  background: var(--paper-soft);
+  color: var(--text);
+  border-color: transparent;
+  box-shadow: none;
+}
+:root[data-finish="air"] .shell .pomodoroPanel[data-running="false"] .timerScene svg { opacity: .065; }
+:root[data-finish="air"] .shell .pomodoroPanel[data-running="true"] .timerScene svg { opacity: .26; }
+
+/* One moving light above the workspace, with much less transfer onto paper. */
+:root[data-finish="air"][data-background-gradient] .shell .main { background: transparent; }
+:root[data-finish="air"][data-background-gradient] .shell::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 66% clamp(373px, 55vw, 725px) at var(--light-x) var(--light-y),
+      color-mix(in srgb, var(--appearance-glow) var(--light-sky), transparent), transparent 94%),
+    radial-gradient(ellipse 72% 80% at calc(105% - var(--light-x)) 138%,
+      color-mix(in srgb, var(--appearance-cold) var(--light-bounce), transparent), transparent);
+}
+:root[data-finish="air"][data-background-gradient] .shell .sidebar {
+  background:
+    radial-gradient(ellipse 160% 360px at 96% -42px, color-mix(in srgb, var(--appearance-reflection) var(--light-sheen), transparent), transparent),
+    color-mix(in srgb, var(--appearance-sidebar) 87%, transparent);
+}
+:root[data-finish="air"][data-background-gradient] .shell .sidebarQuote:not(.sidebarQuoteWithImage) {
+  --text: var(--appearance-poem-ink);
+  --muted: var(--appearance-poem-sub);
+  --faint: var(--muted);
+  --appearance-link: var(--text);
+  background: linear-gradient(160deg, var(--appearance-poem-top), var(--appearance-poem-mid) 45%, var(--appearance-poem-base));
+}
+:root[data-finish="air"][data-background-gradient] .shell :is(.panel, .entityCard, .researchCard, .folderCard, .recipeCard, .miniStats > div) {
+  background: radial-gradient(ellipse 84% 255px at var(--reflection-x, var(--light-x)) -50px,
+    color-mix(in srgb, var(--appearance-reflection) var(--light-sheen), transparent), transparent 95%) var(--paper);
+}
+:root[data-finish="air"][data-background-gradient] .todayGrid > .stack > .panel { position: relative; }
+
+@media (hover: hover) and (pointer: fine) {
+  :root[data-finish="air"] .shell .todayGrid :is(.taskRow, .habitRow, .reviewPoolRow):hover { background-color: var(--row-wash); }
+  :root[data-finish="air"] .shell .todayGrid .taskRow.done:is(:hover, :focus-within) { --muted: color-mix(in srgb, var(--appearance-muted) 40%, var(--text)); }
+  :root[data-finish="air"] .shell .todayGrid :is(.checkButton, .habitCheck):enabled:hover { border-color: var(--action-ink); }
+  :root[data-finish="air"] .shell :is(.appearanceMenuButton, .pageHeadActions > .softButton):enabled:hover { background: color-mix(in srgb, var(--paper) 93%, var(--accent)); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  /* Share the existing rim's coordinates, never shift the hit target or cover a menu. */
+  :root[data-finish="air"][data-background-gradient] .todayGrid > .stack > .panel::after {
+    content: "";
+    --edge-x: inherit;
+    --edge-y: inherit;
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: radial-gradient(ellipse 255px 175px at var(--edge-x) var(--edge-y), var(--appearance-glow), transparent);
+    opacity: 0;
+    transition: opacity 180ms ease;
+  }
+  :root[data-finish="air"][data-background-gradient] .todayGrid > .stack > .panel[data-lit]::after {
+    opacity: calc(var(--light-card) * .13);
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-finish="air"] .shell { --line: var(--line-strong); --muted: var(--text); --faint: var(--text); }
+  :root[data-finish="air"] .shell .panel { border-color: var(--line); }
+}
+@media (forced-colors: active) {
+  :root[data-finish="air"] .shell .brandMark { background: none; color: CanvasText; }
+  :root[data-finish="air"] .shell .navButton.active { outline: 2px solid Highlight; }
+}
+
+/* Accent fills can be pale on dark palettes. Use the paired foreground. */
+:root[data-finish="air"] .shell :is(
+  .calendarCell.today > strong, .timetableSchoolSwitch button.active, .timetableWeekIdentity > span,
+  .timetableNoCourses > span, .researchPages > div button, .toolHero > span, .launchButton,
+  .quickTodayButton[aria-pressed="true"], .schoolPreset button.active, .academicFileButton,
+  .aiSend, .aiAvatar, .aiMessage:not(.user) > span, .aiProposalList i, .undoDeleteBar button,
+  .formatToolbar button[aria-pressed="true"], .blockInsertPoint.dropActive .blockInsertToggle,
+  .blockInsertMenu button:hover, .blockOrderActions button:hover:not(:disabled)
+) { color: var(--on-accent); }
+:root[data-finish="air"] .shell .researchLane { background: var(--paper-soft); }
+
+.moreSpaces { flex: none; margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); }
+.moreSpaces > .navButton small { margin-left: auto; color: var(--muted); }
+.moreSpaces > .navButton[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.moreSpaces > div { display: grid; grid-template-rows: 1fr; }
+.moreSpaces > div > div { min-height: 0; overflow: hidden; }
+.moreSpaces > div[inert] { grid-template-rows: 0fr; opacity: 0; }
+.moreSpaces .navGroup { margin: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .moreSpaces > div { transition: grid-template-rows 210ms var(--ease-out), opacity 150ms ease; }
+  .moreSpaces > .navButton > svg { transition: transform 180ms var(--ease-out); }
+  .appearanceSwitch { transition: color 150ms ease, background-color 150ms ease; }
+}
+
+/* Keep the task title readable when the right column reaches its minimum width. */
+@media (min-width: 761px) {
+  :root[data-finish="air"] .todayGrid .todayCategoryPanel { container: tasks / inline-size; }
+  @container tasks (max-width: 510px) {
+    .todayCategoryPanel .taskRow:has(> .taskRowActions) { grid-template-columns: 24px minmax(0, 1fr); row-gap: 6px; }
+    .todayCategoryPanel .taskRow > .taskRowActions { grid-column: 2; justify-content: flex-start; }
+  }
+}

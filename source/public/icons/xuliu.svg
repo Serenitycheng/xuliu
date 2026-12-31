@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 256 256" width="512" height="512">
+  <title>序流</title>
+  <defs>
+    <path id="tile" d="M128 3C183 3 211 3 232 24S253 73 253 128 253 211 232 232 183 253 128 253 45 253 24 232 3 183 3 128 3 45 24 24 73 3 128 3Z"/>
+    <linearGradient id="ice" gradientUnits="userSpaceOnUse" x1="32" y1="0" x2="180" y2="246">
+      <stop stop-color="#568899"/>
+      <stop offset=".37" stop-color="#234357"/>
+      <stop offset=".72" stop-color="#122c3d"/>
+      <stop offset="1" stop-color="#142139"/>
+    </linearGradient>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="27" cy="-28" r="196">
+      <stop stop-color="#c3f3f5" stop-opacity=".91"/>
+      <stop offset=".49" stop-color="#c3f3f5" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#c3f3f5" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="tide" gradientUnits="userSpaceOnUse" cx="278" cy="274" r="182">
+      <stop stop-color="#838ccb" stop-opacity=".92"/>
+      <stop offset=".53" stop-color="#838ccb" stop-opacity=".27"/>
+      <stop offset="1" stop-color="#838ccb" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blue" gradientUnits="userSpaceOnUse" cx="10" cy="303" r="187">
+      <stop stop-color="#4eafc2" stop-opacity=".95"/>
+      <stop offset=".57" stop-color="#4eafc2" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#4eafc2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="50" y1="5" x2="174" y2="255">
+      <stop stop-color="#fff" stop-opacity=".76"/>
+      <stop offset=".24" stop-color="#e4fcff" stop-opacity=".25"/>
+      <stop offset=".6" stop-color="#d4ebff" stop-opacity=".045"/>
+      <stop offset="1" stop-color="#d7eaff" stop-opacity=".33"/>
+    </linearGradient>
+    <linearGradient id="frost" gradientUnits="userSpaceOnUse" x1="107" y1="65" x2="141" y2="218">
+      <stop stop-color="#fff"/>
+      <stop offset=".47" stop-color="#e5f9fe"/>
+      <stop offset=".79" stop-color="#bfeaf5"/>
+      <stop offset="1" stop-color="#87c8de"/>
+    </linearGradient>
+    <linearGradient id="stream" gradientUnits="userSpaceOnUse" x1="78" y1="204" x2="167" y2="146">
+      <stop stop-color="#66adc7"/>
+      <stop offset=".47" stop-color="#a9e1ef"/>
+      <stop offset="1" stop-color="#e6fcff"/>
+    </linearGradient>
+  </defs>
+  <use xlink:href="#tile" fill="url(#ice)"/>
+  <use xlink:href="#tile" fill="url(#sky)"/>
+  <use xlink:href="#tile" fill="url(#blue)"/>
+  <use xlink:href="#tile" fill="url(#tide)"/>
+  <use xlink:href="#tile" fill="none" stroke="url(#rim)" stroke-width="2.2"/>
+  <g id="mark" fill="url(#frost)">
+    <path d="M108 32C135 35 151 44 147 56C144 64 133 64 128 55Q122 44 106 35Z"/>
+    <path d="M61 58L84 68H175L191 52L214 74Q217 78 209 78H82V108C82 159 69 193 33 213L30 210C54 183 61 151 61 115Z"/>
+    <path d="M96 96H165L177 86L198 102L187 107L154 123C163 131 161 143 151 143C141 143 143 131 114 115L116 112Q136 114 147 119L165 105H99Z"/>
+    <path d="M87 147H189L201 135L222 152L211 157L181 180L178 178L190 156H90Z"/>
+    <path fill="url(#stream)" d="M137 155H158V188C158 222 130 227 89 197L90 194C126 202 137 198 137 182Z"/>
+  </g>
+</svg>

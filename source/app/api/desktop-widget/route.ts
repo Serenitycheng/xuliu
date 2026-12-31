@@ -13,7 +13,7 @@ const id = z.string().min(1).max(120);
 const completionInput = z.object({
   target: z.union([
     z.object({ kind: z.enum(["task", "milestone", "review"]), id }).strict(),
-    z.object({ kind: z.literal("review-step"), id, stepId: id }).strict(),
+    z.object({ kind: z.enum(["review-step", "exam-step"]), id, stepId: id }).strict(),
   ]),
   done: z.boolean(),
   date: z.string().length(10),

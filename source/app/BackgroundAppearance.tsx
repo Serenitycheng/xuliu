@@ -1,226 +1,160 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { backgroundColorsStorageKey, backgroundPalette, backgroundStorageKey, defaultBackground, loadSavedBackgroundColors, normalizeBackground, normalizeBackgroundSettings, type BackgroundPreference, type BackgroundSettings } from "@/lib/background-appearance";
-import { backgroundColorNamesKey, normalizeColorCode, normalizeSavedColors, recentBackgroundColorsKey } from "@/lib/saved-colors";
-import { SavedColorLibrary, useSavedColorNames } from "./SavedColorLibrary";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
+import { airScene } from "@/lib/air-appearance";
+import { backgroundStorageKey } from "@/lib/background-appearance";
+import { appearanceScene, backgroundSettings, defaultAppearance, designModeKey, interfaceColorKey, localDay, normalizeAppearance, type Appearance } from "@/lib/appearance-light";
+import { normalizeSavedColor } from "@/lib/saved-colors";
 import "./background-appearance.css";
-import { submitFormOnEnter } from "./form-keyboard";
+import "./air-appearance.css";
 
-type BackgroundControls = {
-  choose: (value: BackgroundPreference) => boolean;
-  chooseGradient: (gradient: boolean) => boolean;
-  preview: (value: BackgroundPreference) => void;
-  resetPreview: () => void;
-  setAccent: (color: string) => void;
-};
-const defaultSettings: BackgroundSettings = { ...defaultBackground, gradient: false };
-const PreferenceContext = createContext(defaultSettings);
-const ControlsContext = createContext<BackgroundControls>({ choose: () => false, chooseGradient: () => false, preview: () => {}, resetPreview: () => {}, setAccent: () => {} });
-const propertyNames = ["bg", "surface", "soft", "sidebar", "text", "muted", "faint", "line", "line-strong", "danger", "income", "expense", "link", "gradient-tint", "gradient-accent"];
+type Finish = "air" | "original";
+const finishKey = "xuliu-finish-v1";
+const airKey = "xuliu-air-appearance-v1";
+const legacyThemesKey = "xuliu-paper-page-colors";
+const AppearanceContext = createContext<{
+  finish: Finish;
+  switchFinish: () => void;
+  previewMinute: number | null;
+  previewLight: (minute: number | null) => void;
+  settings: Appearance;
+  now: Date;
+  choose: (value: Appearance) => boolean;
+} | null>(null);
+const ClassicFallbackContext = createContext<(accent: string) => void>(() => {});
 
-function readBackgroundColors() {
-  return loadSavedBackgroundColors(localStorage);
+function readAppearance(classicFallback: string) {
+  let raw: unknown;
+  try { raw = JSON.parse(localStorage.getItem(backgroundStorageKey) ?? "null"); } catch { /* Ignore a damaged preference only. */ }
+  let accent = normalizeSavedColor(localStorage.getItem(interfaceColorKey));
+  if (!accent) {
+    try { accent = normalizeSavedColor(JSON.parse(localStorage.getItem(legacyThemesKey) ?? "null")?.today); } catch { /* Ignore damaged legacy data. */ }
+    if (!accent && localStorage.getItem(designModeKey) === "classic") accent = classicFallback;
+  }
+  return normalizeAppearance(raw, accent);
 }
 
-function applyBackground(value: BackgroundPreference, accent: string, gradient: boolean) {
+function readAirSettings(original: Appearance): Appearance {
+  try {
+    const raw = JSON.parse(localStorage.getItem(airKey) ?? "null");
+    if (raw && normalizeSavedColor(raw.themeColor)) return normalizeAppearance(raw, raw.themeColor);
+    if (!localStorage.getItem(backgroundStorageKey)) return { ...original, intensity: 72 };
+  } catch { /* Fall back to the previous palette without modifying it. */ }
+  return original;
+}
+
+function saveAirSettings(value: Appearance) {
+  localStorage.setItem(airKey, JSON.stringify({ ...backgroundSettings(value), themeColor: value.themeColor }));
+}
+
+function applyAppearance(settings: Appearance, now: Date, finish: Finish) {
   const root = document.documentElement;
-  root.toggleAttribute("data-background-gradient", gradient);
-  const palette = backgroundPalette(value, accent, gradient);
-  if (!palette) {
-    delete root.dataset.background;
-    root.style.removeProperty("color-scheme");
-    propertyNames.forEach((name) => root.style.removeProperty(`--appearance-${name}`));
-  } else {
-    root.dataset.background = value.mode;
-    root.style.colorScheme = palette.dark ? "dark" : "light";
-    const colors = [palette.background, palette.paper, palette.soft, palette.sidebar, palette.text, palette.muted, palette.faint, palette.line, palette.strongLine, palette.danger, palette.income, palette.expense, palette.link, palette.gradientTint, palette.gradientAccent];
-    propertyNames.forEach((name, index) => root.style.setProperty(`--appearance-${name}`, colors[index]));
-  }
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", palette?.background ?? "#f4f5f2");
+  const { colors, dark, light } = finish === "air" ? airScene(settings, now) : appearanceScene(settings, now);
+  root.dataset.finish = finish;
+  root.dataset.background = settings.background.mode;
+  root.dataset.variation = settings.variation;
+  root.toggleAttribute("data-background-gradient", settings.gradient && settings.intensity > 0);
+  root.style.colorScheme = dark ? "dark" : "light";
+  for (const [name, value] of Object.entries(colors)) root.style.setProperty("--appearance-" + name, value);
+  for (const [name, value] of Object.entries(light)) root.style.setProperty("--light-" + name, value);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", colors.bg);
 }
 
 export function BackgroundAppearanceProvider({ children }: { children: React.ReactNode }) {
-  const [preference, setPreference] = useState(defaultSettings);
-  const saved = useRef(defaultSettings);
-  const previewValue = useRef<BackgroundPreference | null>(null);
-  const frame = useRef<number | null>(null);
-  const accent = useRef("#718c7c");
-  const applied = useRef("");
-  const apply = useCallback((value: BackgroundPreference) => {
-    const gradient = saved.current.gradient;
-    const key = `${value.mode}:${value.color}:${accent.current}:${gradient}`;
-    if (applied.current === key) return;
-    applyBackground(value, accent.current, gradient);
-    applied.current = key;
-  }, []);
-  const cancelFrame = useCallback(() => {
-    if (frame.current !== null) cancelAnimationFrame(frame.current);
-    frame.current = null;
-  }, []);
-  const resetPreview = useCallback(() => {
-    cancelFrame();
-    previewValue.current = null;
-    apply(saved.current);
-  }, [apply, cancelFrame]);
-  const preview = useCallback((value: BackgroundPreference) => {
-    previewValue.current = normalizeBackground(value);
-    // Color dragging only repaints the latest value once per frame; it does not update the workspace or storage.
-    if (frame.current === null) frame.current = requestAnimationFrame(() => {
-      frame.current = null;
-      apply(previewValue.current ?? saved.current);
-    });
-  }, [apply]);
-  const save = useCallback((next: BackgroundSettings) => {
-    saved.current = next;
-    setPreference(next);
-    apply(previewValue.current ?? next);
-    try { localStorage.setItem(backgroundStorageKey, JSON.stringify(next)); return true; } catch { return false; }
-  }, [apply]);
-  const choose = useCallback((value: BackgroundPreference) => {
-    cancelFrame();
-    previewValue.current = null;
-    return save({ ...normalizeBackground(value), gradient: saved.current.gradient });
-  }, [cancelFrame, save]);
-  const chooseGradient = useCallback((gradient: boolean) => save({ ...saved.current, gradient }), [save]);
-  const setAccent = useCallback((color: string) => {
-    accent.current = color;
-    apply(previewValue.current ?? saved.current);
-  }, [apply]);
-  const controls = useMemo(() => ({ choose, chooseGradient, preview, resetPreview, setAccent }), [choose, chooseGradient, preview, resetPreview, setAccent]);
+  const [previewMinute, previewLight] = useState<number | null>(null);
+  const [finish, setFinish] = useState<Finish>("air");
+  const [original, setOriginal] = useState(defaultAppearance);
+  const [air, setAir] = useState(defaultAppearance);
+  const settings = finish === "air" ? air : original;
+  const [classicFallback, setClassicFallback] = useState("#718c7c");
+  // No device clock or storage access during server rendering.
+  const [now, setNow] = useState<Date | null>(null);
+
   useLayoutEffect(() => {
-    const restore = (raw: string | null) => {
-      let next = defaultSettings;
-      try { next = normalizeBackgroundSettings(JSON.parse(raw ?? "null")); } catch { /* Keep the default when storage is invalid. */ }
-      saved.current = next;
-      setPreference(next);
-      apply(previewValue.current ?? next);
+    const restore = () => {
+      try {
+        const previous = readAppearance(classicFallback);
+        setOriginal(previous);
+        setAir(readAirSettings(previous));
+        setFinish(localStorage.getItem(finishKey) === "original" ? "original" : "air");
+      } catch { /* A blocked store shouldn't disable local controls. */ }
     };
-    try { restore(localStorage.getItem(backgroundStorageKey)); } catch { apply(saved.current); }
     const sync = (event: StorageEvent) => {
-      if (event.key === backgroundStorageKey || event.key === null) restore(event.newValue);
+      if (event.key === null || [backgroundStorageKey, interfaceColorKey, airKey, finishKey].includes(event.key)) restore();
     };
-    window.addEventListener("storage", sync);
-    return () => { window.removeEventListener("storage", sync); cancelFrame(); };
-  }, [apply, cancelFrame]);
-  return <ControlsContext.Provider value={controls}><PreferenceContext.Provider value={preference}>{children}</PreferenceContext.Provider></ControlsContext.Provider>;
-}
-
-export function useBackgroundAccent(color: string) {
-  const { setAccent } = useContext(ControlsContext);
-  useLayoutEffect(() => { setAccent(color); }, [color, setAccent]);
-}
-
-export function useBackgroundAppearance() {
-  const { gradient, ...preference } = useContext(PreferenceContext);
-  const { choose, chooseGradient } = useContext(ControlsContext);
-  return { preference, choose, gradient, chooseGradient };
-}
-
-export function BackgroundSwatch({ color, gradient, className }: { color: string; gradient: boolean; className?: string }) {
-  const backgroundImage = gradient
-    ? `linear-gradient(135deg, color-mix(in srgb, ${color}, black 24%), ${color}, color-mix(in srgb, ${color}, white 52%))`
-    : undefined;
-  return <i className={className} aria-hidden="true" style={{ backgroundColor: color, backgroundImage }} />;
-}
-
-export function BackgroundPicker({ open, onOpen, onClose }: { open: boolean; onOpen: () => void; onClose: () => void }) {
-  const preference = useContext(PreferenceContext);
-  const { resetPreview } = useContext(ControlsContext);
-  const [message, setMessage] = useState("");
-  const button = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => { resetPreview(); onClose(); }, [resetPreview, onClose]);
-  return <div className="backgroundPicker">
-    <button type="button" className="appearanceControl backgroundEntry" ref={button} aria-label="背景设置" aria-expanded={open} aria-controls="background-options" onClick={() => { if (!open) { onOpen(); setMessage(""); } }}><BackgroundSwatch className="appearancePreview" gradient={preference.gradient} color={preference.mode === "custom" ? preference.color : preference.mode === "dark" ? "#171c20" : "var(--bg)"} />背景色</button>
-    {open && <BackgroundEditor preference={preference} onClose={close} onSaved={(saved) => { setMessage(saved ? "已应用背景" : "已应用，浏览器暂时无法保存"); button.current?.focus(); }} />}
-    {message && <p className="backgroundSaveMessage" role="status">{message}</p>}
-  </div>;
-}
-
-function BackgroundEditor({ preference, onClose, onSaved }: { preference: BackgroundPreference; onClose: () => void; onSaved: (saved: boolean) => void }) {
-  const { choose, preview, resetPreview } = useContext(ControlsContext);
-  const [mode, setMode] = useState(preference.mode);
-  const [draft, setDraft] = useState(preference.color);
-  const [message, setMessage] = useState("");
-  const [savedColors, setSavedColors] = useState<string[]>([]);
-  const [recentColors, setRecentColors] = useState<string[]>([]);
-  const [colorName, setColorName] = useState("");
-  const { names: colorNames, rename: renameColor } = useSavedColorNames(backgroundColorNamesKey);
-  const [colorMessage, setColorMessage] = useState("");
-  const color = useRef(preference.color);
-  const colorInput = useRef<HTMLInputElement>(null);
-  useEffect(() => resetPreview, [resetPreview]);
-  useEffect(() => {
-    const restore = () => { try { setSavedColors(readBackgroundColors()); setRecentColors(normalizeSavedColors(JSON.parse(localStorage.getItem(recentBackgroundColorsKey) ?? "[]")).slice(0, 4)); } catch { /* Existing colors stay visible if storage is temporarily unavailable. */ } };
     restore();
-    const sync = (event: StorageEvent) => { if (event.key === backgroundColorsStorageKey || event.key === recentBackgroundColorsKey || event.key === null) restore(); };
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, []);
-  const storeColors = (update: (current: string[]) => string[], success: string) => {
-    try {
-      let current = savedColors;
-      try { current = readBackgroundColors(); } catch { /* Repair malformed saved data with the valid colors already displayed. */ }
-      const next = update(current);
-      localStorage.setItem(backgroundColorsStorageKey, JSON.stringify(next));
-      setSavedColors(next);
-      setColorMessage(success);
-      return true;
-    } catch { setColorMessage("浏览器暂时无法保存颜色，请重试"); return false; }
-  };
-  const saveColor = () => {
-    setMessage("");
-    const tone = normalizeColorCode(draft);
-    if (!tone) { setColorMessage(""); setMessage("请输入六位颜色值，例如 #e9eeeb"); return; }
-    if (!storeColors((current) => [...new Set([...current, tone])], "")) return;
-    const named = !colorName.trim() || renameColor(tone, colorName);
-    const applied = applyPreference({ mode: "custom", color: tone });
-    color.current = tone; setDraft(tone); setMode("custom");
-    if (colorInput.current) colorInput.current.value = tone;
-    setColorMessage(!applied ? "已收藏并应用，部分外观设置暂时无法保存" : !named ? "颜色已保存并应用，名称暂时未保存，请重试" : "已保存并应用颜色");
-  };
-  const updateColor = (value: string) => {
-    setDraft(value);
-    setMode("custom");
-    setMessage("");
-    setColorMessage("");
-    const tone = normalizeColorCode(value);
-    if (!tone) return;
-    color.current = tone;
-    // Leave the native picker uncontrolled so dragging is not interrupted by React writing its value back.
-    if (colorInput.current && colorInput.current.value !== color.current) colorInput.current.value = color.current;
-    preview({ mode: "custom", color: color.current });
-  };
-  const applyPreference = (next: BackgroundPreference) => {
-    let saved = choose(next);
-    if (saved && next.mode === "custom") {
-      try {
-        const current = normalizeSavedColors(JSON.parse(localStorage.getItem(recentBackgroundColorsKey) ?? "[]"));
-        const recent = [next.color, ...current.filter((value) => value !== next.color)].slice(0, 4);
-        localStorage.setItem(recentBackgroundColorsKey, JSON.stringify(recent));
-        setRecentColors(recent);
-      } catch { saved = false; }
+  }, [classicFallback]);
+
+  useLayoutEffect(() => {
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      const time = new Date();
+      setNow(time);
+      if (settings.variation === "fixed" || document.hidden) return;
+      // Re-read local wall time at the next minute boundary, even across sleep, DST or a time-zone change.
+      timer = window.setTimeout(refresh, 60000 - time.getSeconds() * 1000 - time.getMilliseconds());
+    };
+    refresh();
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("pageshow", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("pageshow", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [settings.variation]);
+
+  const day = now ? localDay(now) : 0;
+  const minute = now && settings.variation === "daylight" ? now.getHours() * 60 + now.getMinutes() : 0;
+  useLayoutEffect(() => {
+    if (!now) return;
+    const lightTime = new Date(now);
+    if (finish === "air" && settings.variation === "daylight" && previewMinute !== null) {
+      lightTime.setHours(0, previewMinute, 0, 0);
     }
-    return saved;
-  };
-  const draftColor = normalizeColorCode(draft);
-  const changed = mode !== preference.mode || (mode === "custom" && draftColor !== preference.color);
-  return <div id="background-options" className="backgroundOptions" role="dialog" aria-label="背景设置">
-    <div className="backgroundOptionsHead"><h2>背景</h2>{changed && <span>预览中</span>}</div>
-    <form onKeyDown={submitFormOnEnter} onSubmit={(event) => {
-      event.preventDefault();
-      if (mode === "custom" && !draftColor) { setMessage("请输入六位颜色值，例如 #e9eeeb"); return; }
-      onSaved(applyPreference({ mode, color: color.current }));
-    }}>
-      <div className="backgroundModes" role="group" aria-label="背景模式">{([{ mode: "light", label: "浅色" }, { mode: "dark", label: "深色" }, { mode: "custom", label: "自定义" }] as const).map(({ mode: nextMode, label }) => <button type="button" key={nextMode} aria-pressed={mode === nextMode} onClick={() => { setMode(nextMode); setMessage(""); setColorMessage(""); preview({ mode: nextMode, color: color.current }); }}>{label}</button>)}</div>
-      <label htmlFor="background-hex">自定义背景色</label>
-      <div className="backgroundFields"><input ref={colorInput} type="color" aria-label="选择背景颜色" defaultValue={preference.color} onInput={(event) => updateColor(event.currentTarget.value)} /><input id="background-hex" type="text" aria-label="背景颜色值" maxLength={7} spellCheck={false} autoComplete="off" value={draft} onChange={(event) => updateColor(event.target.value)} /><button type="button" className="backgroundSaveColor" onClick={saveColor}>保存并应用</button></div>
-      <label className="savedColorNameLabel">名称（可选）<input className="savedColorNameInput" aria-label="背景色名称" maxLength={80} value={colorName} placeholder="例如：夜间灰绿" onChange={(event) => setColorName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); event.stopPropagation(); if (!event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229) saveColor(); } }} /></label>
-      {recentColors.length > 0 && <section className="backgroundSavedSection"><h3>最近使用</h3><div className="backgroundSavedColors" role="group" aria-label="最近使用的背景色">{recentColors.map((tone) => <button key={tone} type="button" className="backgroundSwatch" style={{ backgroundColor: tone }} title={colorNames[tone] ? `${colorNames[tone]} ${tone}` : tone} aria-label={`预览最近背景色 ${tone}`} aria-pressed={mode === "custom" && draft.toLowerCase() === tone} onClick={() => { updateColor(tone); setColorName(colorNames[tone] ?? ""); }} />)}</div></section>}
-      <SavedColorLibrary title="我的背景色" colors={savedColors} names={colorNames} selected={mode === "custom" ? draft : ""} chooseLabel="预览背景色" onChoose={(tone) => { updateColor(tone); setColorName(colorNames[tone] ?? ""); }} onRename={(tone, name) => { const saved = renameColor(tone, name); if (saved && tone === draft.toLowerCase()) setColorName(name); setColorMessage(saved ? "已修改颜色名称" : "浏览器暂时无法保存名称"); return saved; }} onRemove={(tone) => storeColors((current) => current.filter((value) => value !== tone), "已移除保存的颜色")} />
-      {message && <p role="alert">{message}</p>}
-      {colorMessage && <p role="status">{colorMessage}</p>}
-      <div className="backgroundActions"><button type="button" onClick={onClose}>取消</button><button type="submit">应用</button></div>
-    </form>
-  </div>;
+    applyAppearance(settings, lightTime, finish);
+  }, [settings, day, minute, finish, previewMinute]);
+
+  const choose = useCallback((value: Appearance) => {
+    if (finish === "air") {
+      setAir(value);
+      try { saveAirSettings(value); return true; } catch { return false; }
+    }
+    setOriginal(value);
+    try {
+      localStorage.setItem(interfaceColorKey, value.themeColor);
+      localStorage.setItem(backgroundStorageKey, JSON.stringify(backgroundSettings(value)));
+      return true;
+    } catch { return false; }
+  }, [finish]);
+
+  const switchFinish = useCallback(() => {
+    const next = finish === "air" ? "original" : "air";
+    setFinish(next);
+    try {
+      if (finish === "air") saveAirSettings(air);
+      localStorage.setItem(finishKey, next);
+    } catch { /* Both versions remain available in memory. */ }
+  }, [finish, air]);
+  const value = useMemo(() => ({ settings, now: now ?? new Date(0), choose, finish, switchFinish, previewMinute, previewLight }),
+    [settings, now, choose, finish, switchFinish, previewMinute]);
+  return <ClassicFallbackContext.Provider value={setClassicFallback}>
+    <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>
+  </ClassicFallbackContext.Provider>;
+}
+
+export function useClassicFallback(accent: string) {
+  const setFallback = useContext(ClassicFallbackContext);
+  useLayoutEffect(() => { setFallback(normalizeSavedColor(accent) || "#718c7c"); }, [accent, setFallback]);
+}
+
+export function useAppearance() {
+  const appearance = useContext(AppearanceContext);
+  if (!appearance) throw new Error("Appearance controls require BackgroundAppearanceProvider");
+  return appearance;
 }
