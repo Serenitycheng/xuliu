@@ -172,19 +172,47 @@
   background: linear-gradient(160deg, var(--appearance-poem-top), var(--appearance-poem-mid) 45%, var(--appearance-poem-base));
 }
 :root[data-finish="air"][data-background-gradient] .shell :is(.panel, .entityCard, .researchCard, .folderCard, .recipeCard, .miniStats > div) {
-  background: radial-gradient(ellipse 84% 255px at var(--reflection-x, var(--light-x)) -50px,
-    color-mix(in srgb, var(--appearance-reflection) var(--light-sheen), transparent), transparent 95%) var(--paper);
+  --panel-sheen: radial-gradient(ellipse 84% 255px at var(--reflection-x, var(--light-x)) -50px,
+    color-mix(in srgb, var(--appearance-reflection) var(--light-sheen), transparent), transparent 95%);
+  background: var(--panel-sheen) var(--paper);
 }
 
 @media (hover: hover) and (pointer: fine) {
   :root[data-finish="air"] .shell .todayGrid :is(.checkButton, .habitCheck):enabled:hover { border-color: var(--action-ink); }
   :root[data-finish="air"] .shell :is(.appearanceMenuButton, .pageHeadActions > .softButton):enabled:hover { background: color-mix(in srgb, var(--paper) 93%, var(--accent)); }
 }
-/* The daylight layer stays still. Only controls respond as the pointer crosses a panel. */
+
+/* Float just the paper beneath the contents. One stacking context for the
+   entire grid keeps task menus above the following panels. */
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) and (prefers-contrast: no-preference) and (forced-colors: none) {
-  :root[data-finish="air"] .shell .todayGrid > .stack > .panel:hover {
-    background-color: color-mix(in srgb, var(--paper) 98%, var(--appearance-flare));
-    box-shadow: var(--surface-shadow), 0 2px 8px color-mix(in srgb, var(--appearance-shadow) 5%, transparent);
+  :root[data-finish="air"] .todayGrid { isolation: isolate; }
+  :root[data-finish="air"] .shell .todayGrid > .stack > .panel {
+    position: relative;
+    background: transparent;
+    box-shadow: none;
+  }
+  :root[data-finish="air"] .shell .todayGrid > .stack > .panel::before {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    background: var(--panel-sheen, none) var(--paper);
+    box-shadow: var(--surface-shadow);
+    transform: var(--panel-motion, none);
+    transition: transform 220ms var(--ease-out), background-color 125ms ease, box-shadow 180ms ease;
+  }
+  :root[data-finish="air"] .shell .todayGrid > .stack > .panel:hover::before {
+    background-color: color-mix(in srgb, var(--paper) 97%, var(--appearance-flare));
+    box-shadow: var(--surface-shadow), 0 8px 22px color-mix(in srgb, var(--appearance-shadow) 12%, transparent);
+  }
+  :root[data-finish="air"] .shell :is(.taskRow, .overviewRow, .habitRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary) {
+    transition: background-color 220ms ease;
+  }
+  :root[data-finish="air"] .shell :is(.taskRow, .overviewRow, .habitRow, .reviewPoolRow, .examReviewStageRow, .todayAutomaticCourse > summary):hover {
+    background-color: var(--wash);
+    transition: background-color 125ms var(--ease-out);
   }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
