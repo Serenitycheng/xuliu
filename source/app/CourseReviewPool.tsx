@@ -110,6 +110,16 @@ export function ReviewPoolEntry({ onOpen }: { onOpen: () => void }) {
   </button>;
 }
 
+export function PoolStepProgress({ steps }: { steps: ReviewPoolStep[] }) {
+  if (!steps.length) return null;
+  const completed = steps.filter(step => step.done).length;
+  return <span className="poolStepProgress" data-complete={completed === steps.length}
+    aria-label={`已完成 ${completed}/${steps.length} 项小任务`}>
+    {completed}/{steps.length}
+    <span aria-hidden="true"><i style={{ transform: `scaleX(${completed / steps.length})` }} /></span>
+  </span>;
+}
+
 function ReviewPoolCheck({ item, readOnly, onChange }: { item: ReviewPoolItem; readOnly: boolean; onChange: ReviewPoolChange }) {
   return <button type="button" role="checkbox" aria-checked={item.done}
     aria-label={`${item.done ? "标记未完成" : "标记完成"}：${item.course} ${item.chapter}`}
@@ -318,7 +328,7 @@ export function PoolSections<T extends PoolStage & { poolGroupId?: string }>({ l
           }}>
             <span className={open ? "reviewPoolDisclosure reviewPoolDisclosureOpen" : "reviewPoolDisclosure"} aria-hidden="true">›</span>
             <strong>{group.title}</strong>
-            <span className={complete ? "poolGroupComplete" : undefined}>
+            <span aria-live="polite" aria-atomic="true" className={complete ? "poolGroupComplete" : undefined}>
               {complete && <span role="img" aria-label="大阶段已完成">✓</span>}{finished}/{children.length} 阶段
             </span>
           </button>
@@ -386,7 +396,7 @@ function ReviewPoolRow({ item, today, readOnly, onPlanStages, onChange, onDelete
       <button type="button" className="reviewPoolChapter" aria-expanded={expanded} aria-controls={expanded ? detailId : undefined}
         aria-label={`${item.course} ${item.chapter}，${expanded ? "收起" : "展开"}详情`} ref={initialFocusRef} onClick={onToggle}>
         <span>{item.chapter}</span>
-        {activeSteps.length > 0 && <span className="poolStepProgress" aria-label={`已完成 ${activeSteps.filter((step) => step.done).length}/${activeSteps.length} 项小任务`}>{activeSteps.filter((step) => step.done).length}/{activeSteps.length}</span>}
+        <PoolStepProgress steps={activeSteps} />
         <span className={`reviewPoolDisclosure${expanded ? " reviewPoolDisclosureOpen" : ""}`} aria-hidden="true">›</span>
       </button>
       {!readOnly && <PoolTodayButton target={{ kind: "learning", course: item.course }} stages={[item]} today={today}

@@ -273,6 +273,7 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
   const sequence = useRef(0);
   const bg = backgroundColor(background);
   const air = finish === "air";
+  const [pane, setPane] = useState<"colors" | "light" | "saved">("colors");
   const suggestions = air ? airBackgrounds(themeColor) : matchingBackgrounds(themeColor);
   const labels = air ? airBackgroundLabels : backgrounds;
   const shuffleStep = useRef(0);
@@ -359,6 +360,11 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
       </button>
       <button type="button" className="appearanceMenuClose" aria-label="关闭外观设置" onClick={onClose}>×</button>
     </header>
+    {air && <div className="appearancePanes">
+      <Options label="设置分区" value={pane} onChange={setPane}
+        options={[["colors", "配色"], ["light", "光影与风格"], ["saved", "已收藏"]]} />
+    </div>}
+    {(!air || pane === "colors") && <>
     <div className="paletteInputs">
       <PairInput label="主题色" value={themeColor} onSelect={selectTheme} />
       <PairInput label="背景色" value={bg} onSelect={selectBg} />
@@ -386,23 +392,26 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
           update({ themeColor: last.themeColor, background: last.background, brightnessSource: last.brightnessSource, variation: last.variation });
         }}><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 9h11a5.5 5.5 0 0 1 0 11h-2M8 4 3 9l5 5"/></svg></button>
     </div>
+    </>}
     {message && <p className="appearanceStatus" role="status">{message}</p>}
+    {(!air || pane === "light") && <>
     <section className="paletteSection">
       <Options label="自动变化" value={variation} options={variationOptions} onChange={(value: Variation) => update({ variation: value })} />
       {variation === "daylight" && (finish === "air"
         ? gradient && intensity > 0 && <LightPreview now={now} />
         : <LocalSky now={now} />)}
-      {(variation !== "daylight" || finish === "air") && <>
+    </section>
+    </>}
+    {(!air || pane === "colors") && (variation !== "daylight" || air) && <section className="paletteSection">
         {wander && <small>每天微调两种基色，点击色组可固定。</small>}
         <PaletteStrip settings={settings} now={now} onSelect={pair => applyPair(pair, true)} />
-      </>}
-    </section>
-    <section className="paletteSection">
+    </section>}
+    {(!air || pane === "light") && <section className="paletteSection">
       <Options label="背景效果" value={gradient ? "gradient" : "solid"} options={[["solid", "纯色"], ["gradient", "渐变"]]} onChange={effect => update({ gradient: effect === "gradient" })} />
       <label className="paletteRow paletteStrength"><span>{air ? "渐变浓度" : "色彩浓度"}</span><input type="range" min={0} max={100} value={intensity} disabled={!gradient} aria-label={air ? "渐变浓度" : "色彩浓度"} aria-valuetext={intensity + "%"} onChange={e => update({ intensity: e.currentTarget.valueAsNumber })} /><output>{gradient ? intensity + "%" : "—"}</output></label>
       <Options label="界面风格" value={designMode} options={[["classic", "经典"], ["paper", "纸页"]]} onChange={onDesignChange} />
-    </section>
-    <section className="paletteSection">
+    </section>}
+    {(!air || pane === "saved") && <section className="paletteSection">
       <div className="paletteRow"><span>我的配色</span><button className="defaultPair" type="button" onClick={reset}><PairDots pair={defaultAppearance} />默认配色</button></div>
       {combinations.length > 0 && <>
         <input className="savedLibrarySearch" type="search" aria-label="搜索配色组合" placeholder="搜索名称或颜色值" value={query} onChange={e => { setQuery(e.target.value); setRenaming(null); }} />
@@ -430,6 +439,6 @@ function ThemePicker({ designMode, onDesignChange, onClose }: DesignProps & { on
         <ColorLibrary kind="背景色" color={bg} onSelect={selectBg} report={setMessage} />
         <div className="paletteRow"><span>基础背景</span>{(["light", "dark"] as const).map(mode => <button key={mode} type="button" className="paletteAction" aria-pressed={background.mode === mode} onClick={() => update({ background: { ...background, mode } }, true)}>{mode === "light" ? "浅色" : "深色"}</button>)}</div>
       </details>
-    </section>
+    </section>}
   </>;
 }

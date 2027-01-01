@@ -1,0 +1,363 @@
+/* A native top layer keeps the same sheet geometry as the existing forms.
+   Let the scrim cover the viewport without inheriting dialog UA constraints. */
+dialog:is(.dialogScrim, .financeModalScrim) {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: var(--text);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+dialog:is(.dialogScrim, .financeModalScrim):not([open]) { display: none; }
+dialog:is(.dialogScrim, .financeModalScrim)::backdrop { background: transparent; }
+dialog:is(.dialogScrim, .financeModalScrim) > :first-child { min-height: 0; overscroll-behavior: contain; }
+:root[data-finish="air"] .shell :is(.appDialog, .financeModal) {
+  border-color: var(--line);
+  border-radius: 18px;
+}
+@media (max-width: 760px) {
+  :root[data-finish="air"] .shell :is(.appDialog, .financeModal) { border-radius: 18px 18px 0 0; }
+}
+/* Keep a fixed origin while the list grows. Confirmation and defer dialogs stay centered. */
+.shell dialog.reviewPoolDialog:not(.reviewPoolDeferDialog, .poolStageDeletion) {
+  --pool-offset: clamp(24px, 9dvh, 84px);
+  margin: var(--pool-offset) auto auto;
+  max-height: calc(100dvh - var(--pool-offset) - 24px);
+  scrollbar-gutter: stable;
+}
+.shell .reviewPoolDialog :is(.poolGroupHead, .reviewPoolRow, .examReviewStageRow) {
+  scroll-margin-block-start: 88px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell :is(.reviewPoolDetails, .poolGroupBody, .todayAutomaticCourse[open] > :not(summary),
+    .overviewAutomaticCourse[open] > :not(summary)) {
+    transition: opacity 150ms ease;
+  }
+  @starting-style {
+    .shell :is(.reviewPoolDetails, .poolGroupBody, .todayAutomaticCourse[open] > :not(summary),
+      .overviewAutomaticCourse[open] > :not(summary)) { opacity: 0; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell :is(.pagePopup, .aiDrawer, .aiDot, .aiTyping span, .floatingInlineToolbar, .syncDot.saving) { animation: none; }
+}
+
+/* Reading surfaces have their own contrast budget. The rail and page header
+   retain the more conservative foreground calculated for the daylight field. */
+:root[data-finish="air"] .shell :is(.panel, .appearanceMenuPanel, .appDialog, .financeModal, .reviewPoolDialog, .courseEventDialog) {
+  --muted: var(--appearance-paper-muted, var(--appearance-muted));
+  --faint: var(--appearance-paper-faint, var(--appearance-faint));
+  --action-ink: var(--appearance-paper-link, var(--appearance-link));
+  --link-ink: var(--action-ink);
+}
+:root[data-finish="air"] .shell .todayGrid :is(.taskBody > small, .upcomingDeadlineTime, .todayHabitRow span) {
+  color: var(--muted);
+  font-size: 12px;
+}
+:root[data-finish="air"] .shell .todayGrid .taskRecordLink { color: var(--action-ink); }
+@media (prefers-contrast: more) {
+  :root[data-finish="air"] .shell {
+    --appearance-paper-muted: var(--text);
+    --appearance-paper-faint: var(--text);
+    --appearance-paper-link: var(--text);
+  }
+}
+:root[data-finish="air"] .shell .todayGrid :is(.todayReviewPoolButton, .quickPostponeButton) {
+  font-size: 12px;
+  min-height: 28px;
+}
+:root[data-finish="air"] .shell .todayEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 0;
+  padding: 15px 0 5px;
+}
+:root[data-finish="air"] .shell .todayEmpty > svg {
+  position: static;
+  width: 46px;
+  height: 32px;
+}
+:root[data-finish="air"] .shell .todayEmpty h2 { margin: 0; font-size: 14px; }
+:root[data-finish="air"] .shell .todayEmpty h2 > span { font-size: 13px; }
+:root[data-finish="air"] .shell .todayGrid .panel:has(> .todayEmpty) { min-height: 0; }
+:root[data-finish="air"] .shell .appearancePanes { margin: 12px 0 14px; }
+.appearancePanes .paletteRow { display: block; }
+.appearancePanes .paletteRow > span { display: none; }
+.appearancePanes .paletteOptions { width: 100%; }
+.appearancePanes .paletteOptions button { padding: 0 3px; min-width: 0; }
+.appearancePanes + .paletteSection { border-top: 0; padding-top: 0; }
+:root[data-finish="air"] .shell .appearanceMenuPanel { overscroll-behavior: contain; }
+:root[data-finish="air"] .shell .paletteStrip.airPalettes button { min-height: 34px; }
+
+/* Course identity stays in small marks. The reading colour follows the theme. */
+:root[data-finish="air"] .shell {
+  .courseCard, .timetableCard {
+    --course-mark: color-mix(in oklab, var(--course-pigment) 76%, var(--action-ink));
+  }
+  .courseGrid .courseCard { min-width: 0; }
+  .courseCard .cardKicker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-right: 24px;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .courseCard .cardKicker::before, .timetableCard .timetableCardTime::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--course-mark);
+  }
+  .courseCard :is(p, h2) { overflow-wrap: anywhere; }
+  .courseGrid:not(:has(.courseCard p:not(:empty))) .courseCard p { display: none; }
+  .courseCard .poolActions { position: absolute; top: 16px; right: 15px; }
+  .courseCard .poolActionList { background: var(--paper); }
+  .courseSummary {
+    font-size: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    font-variant-numeric: tabular-nums;
+    min-height: 34px;
+  }
+  .courseSummary > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .courseSummary > span:last-child { flex-shrink: 0; color: var(--action-ink); }
+  .courseSummary > span[aria-hidden] { font-size: 18px; line-height: 1; }
+  .timetableCard .timetableCardTime { display: flex; align-items: center; gap: 5px; color: var(--muted); }
+  .timetableCard .timetableCardTime::before { width: 6px; height: 6px; }
+  .timetableSlotCell .timetableCard {
+    border-color: transparent;
+    background: color-mix(in oklab, var(--course-mark) 10%, var(--paper));
+    box-shadow: none;
+  }
+  .timetableColumnHead.today, .timetableSlotCell.today, .calendarPanel .calendarCell.today {
+    background: color-mix(in oklab, var(--accent) 7%, var(--paper));
+  }
+  .timetableColumnHead.today { color: var(--action-ink); }
+  .calendarPanel .calendarCell.today > strong { box-shadow: none; }
+  .calendarPanel .calendarCell { border-color: var(--calendar-rule); }
+  .calendarPanel .calendarEvent { border-radius: 6px; }
+  .calendarPanel .calendarEvent > span { font-variant-numeric: tabular-nums; }
+  .financePage .monthPicker { font-size: 12px; }
+  .financePage .financeOverviewActions .financeStatsToggle { font-size: 12px; }
+  .calendarPanel .calendarCell > strong, .timetableColumnHead > span,
+  .timetableCardTime, .financeOverview { font-variant-numeric: tabular-nums; }
+  .reviewForm textarea:focus-visible { outline: 2px solid var(--action-ink); outline-offset: 3px; }
+  .calendarPanel .calendarEvent:focus-visible, .timetableOpen:focus-visible, .courseCard .cardOpen:focus-visible {
+    outline: 2px solid var(--action-ink);
+    outline-offset: -3px;
+    border-radius: inherit;
+  }
+}
+
+/* Let the active list start close to the filters, even on a short desktop. */
+.taskOverviewSummary { display: contents; }
+:root[data-finish="air"] .shell .taskOverviewPage {
+  .taskOverviewSummary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px 24px;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 0 22px;
+  }
+  .reviewPoolEntries { margin: 0; gap: 10px; }
+  .reviewPoolEntries > .reviewPoolEntry {
+    flex: 0 1 auto;
+    gap: 9px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    box-shadow: none;
+    background: var(--paper);
+    white-space: nowrap;
+  }
+  .reviewPoolEntry > svg { color: var(--action-ink); width: 18px; height: 18px; }
+  .reviewPoolEntry > span:first-of-type { font-size: 14px; font-weight: 600; }
+  .reviewPoolEntryArrow { font-size: 14px; padding-left: 6px; }
+  .overviewStats { display: flex; flex-wrap: wrap; margin: 0; gap: 10px clamp(14px, 2.3vw, 32px); }
+  .overviewStats > div {
+    display: flex;
+    align-items: baseline;
+    gap: 7px;
+    min-height: 0;
+    padding: 0;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+  }
+  .overviewStats strong { font-size: 19px; font-variant-numeric: tabular-nums; }
+  .overviewGroupHead > div > span { display: none; }
+  .overviewTaskActions button { min-height: 28px; font-size: 12px; }
+}
+
+/* The expense series shares the ledger's monthly (unfiltered) total. */
+:root[data-finish="air"] .shell .financeOverview {
+  .expenseProfile { display: none; }
+  .financeOverviewPrimary > strong { color: var(--text); }
+  .financeOverviewSecondary b { font-size: 19px; }
+  @media (min-width: 1140px) {
+    &:has(.expenseProfile) {
+      grid-template-columns: minmax(max-content, 1fr) minmax(120px, 280px) max-content;
+      column-gap: clamp(16px, 3vw, 48px);
+    }
+    .expenseProfile { display: grid; gap: 8px; min-width: 0; margin: 0; }
+    .expenseProfile > div { display: flex; height: 44px; align-items: stretch; }
+    .expenseProfile span { display: flex; flex: 1; align-items: end; }
+    .expenseProfile i {
+      display: block;
+      width: 68%;
+      min-height: 2px;
+      background: color-mix(in srgb, var(--action-ink) 48%, transparent);
+      border-radius: 3px;
+    }
+    .expenseProfile i[data-peak="true"], .expenseProfile span:hover i { background: var(--action-ink); }
+    .expenseProfile figcaption { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    .expenseProfile.expenseShare > div { height: 5px; border-radius: 4px; background: var(--line); }
+    .expenseShare i { height: 100%; background: var(--action-ink); }
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  :root[data-finish="air"] .shell .taskOverviewPage .reviewPoolEntry:hover {
+    background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+    border-color: var(--line-strong);
+  }
+  :root[data-finish="air"] .shell .courseCard:not(:hover, :focus-within) > .poolActions:not([open]) { opacity: .65; }
+  :root[data-finish="air"] .shell .timetableSlotCell .timetableCard:hover {
+    background: color-mix(in oklab, var(--course-mark) 17%, var(--paper));
+  }
+}
+
+/* State changes stay local, with no extra line added on completion. */
+.focusState, .focusTrack, .poolStepProgress > span { display: none; }
+:root[data-finish="air"] .shell {
+  .todayStatus { font-variant-numeric: tabular-nums; }
+  .todayStatus[data-complete="true"] { color: var(--action-ink); }
+  .todayStatus[data-complete="true"]::before { content: "✓"; margin-right: 7px; }
+  .todayGrid .taskBody .todayCompletionStatus {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .todayGrid .taskRow.done .taskTitleButton { color: var(--muted); }
+  .pomodoroPanel .timerValue { font-variant-numeric: tabular-nums; }
+  .pomodoroPanel h2 { position: relative; }
+  .pomodoroPanel .focusState {
+    position: absolute;
+    inset: 0 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+  }
+  .pomodoroPanel[data-running="true"] .focusState,
+  .pomodoroPanel[data-finished="true"] .focusState { color: var(--action-ink); }
+  .pomodoroPanel[data-running="true"] .focusState::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .pomodoroPanel[data-running="true"] .timerScene::before {
+    background: color-mix(in oklab, var(--accent) 6%, transparent);
+    opacity: 1;
+  }
+  .focusTrack:not([hidden]) {
+    display: block;
+    position: relative;
+    width: 54%;
+    height: 0;
+    margin-inline: auto;
+  }
+  .focusTrack::before, .focusTrack > span {
+    content: "";
+    position: absolute;
+    inset: -15px 0 auto;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--line);
+  }
+  .poolStepProgress { position: relative; min-width: 26px; font-size: 12px; text-align: center; }
+  .poolStepProgress > span {
+    position: absolute;
+    display: block;
+    inset: auto 0 -3px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--line);
+  }
+  .focusTrack > span, .poolStepProgress i {
+    display: block;
+    background: var(--action-ink);
+    transform-origin: left center;
+  }
+  .poolStepProgress i { height: 100%; border-radius: inherit; }
+  .poolStepProgress[data-complete="true"], .poolGroupToggle > .poolGroupComplete:last-child {
+    color: var(--action-ink);
+    font-weight: 600;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-finish="air"] .shell {
+    .focusTrack > span { transition: transform 320ms linear; }
+    .poolStepProgress i { transition: transform 180ms var(--ease-out); }
+    .todayStatus, .poolStepProgress, .poolGroupToggle > span:last-child,
+    .focusState, .courseCard .poolActions { transition: color 160ms ease, opacity 150ms ease; }
+    @starting-style {
+      .focusState { opacity: 0; }
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell .pomodoroPanel .timerValue { transition: none; }
+  .shell .pomodoroPanel .timerScene::before { transition: none; }
+}
+
+/* Reading and writing need a steady sheet and room for the user's content. */
+:root[data-finish="air"] .shell {
+  .reviewHistoryPage .reviewSummary {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 2px 0;
+    margin-bottom: 16px;
+  }
+  .reviewHistoryPage .reviewSummary > div {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .reviewSummary span, .lifeReminderStatus { font-size: 12px; }
+  .reviewSummary strong { font-variant-numeric: tabular-nums; font-size: 18px; }
+  .reviewHistoryPage .reviewForm {
+    background: var(--line);
+    gap: 1px;
+  }
+  .reviewForm > label:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .reviewForm > label:focus-within { background: color-mix(in srgb, var(--accent) 4%, var(--paper)); }
+  .reviewForm textarea { line-height: 1.8; font-size: 14px; color: var(--text); }
+  .courseDocumentPage .panel.editorSection { background: var(--paper); }
+  .lifePage .lifePanel .emptyState.compact { padding-block: 12px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-finish="air"] .reviewForm label { transition: background-color 150ms ease; }
+}

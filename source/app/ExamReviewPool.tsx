@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { groupsForTarget, reviewPoolStepTodayCounts, type ReviewPoolStep } from "@/lib/course-review-pool";
 import { examReviewSummary, examReviewTaskSelectedOnDate, hasExamReviewSteps, isExamReviewCandidate, isExamReviewEvent, type examReviewTodaySteps, type ExamReviewData, type ExamReviewEvent } from "@/lib/exam-review-pool";
 import { defaultTaskPlannedDate, taskCompletionDate, taskDeadlineLabel, taskModeOf, taskProgressOf, taskStatusOf, type TaskScheduleLike } from "@/lib/task-progress";
-import { type GroupActions, PoolTodayButton, PoolSections, PoolOrderControls, PoolActions, PoolNote, ReviewPoolStepCheck, ReviewPoolSteps, toggleReviewPoolStep } from "./CourseReviewPool";
+import { type GroupActions, PoolTodayButton, PoolStepProgress, PoolSections, PoolOrderControls, PoolActions, PoolNote, ReviewPoolStepCheck, ReviewPoolSteps, toggleReviewPoolStep } from "./CourseReviewPool";
 import "./course-review-pool.css";
 import "./exam-review-pool.css";
 
@@ -81,7 +81,7 @@ function ExamReviewTasks({ event, tasks, today, readOnly, initialStageId, groups
               return next;
             })}>
               <span className={done ? "reviewPoolStepDone" : undefined}>{task.title}</span>
-              {activeSteps.length > 0 && <span className="poolStepProgress" aria-label={`已完成 ${activeSteps.filter((step) => step.done).length}/${activeSteps.length} 项小任务`}>{activeSteps.filter((step) => step.done).length}/{activeSteps.length}</span>}
+              <PoolStepProgress steps={activeSteps} />
               <span className={`reviewPoolDisclosure${expanded ? " reviewPoolDisclosureOpen" : ""}`} aria-hidden="true">›</span>
             </button>
             {schedule && <span className="examReviewTaskMeta">{schedule}</span>}

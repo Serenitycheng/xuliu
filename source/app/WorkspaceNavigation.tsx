@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { useAppearance } from "./BackgroundAppearance";
 
 const destinations = [
@@ -49,7 +49,7 @@ function NavGroup({ items, active, onClick }: NavigationProps & { items: readonl
 }
 
 const mainIds: NavId[] = ["today", "timetable", "tasks", "calendar"];
-const spaceIds: NavId[] = ["school", "learning", "finance", "life"];
+const spaceIds: NavId[] = ["finance", "school", "learning", "life"];
 const primary = destinations.filter(item => mainIds.includes(item.id));
 const spaces = spaceIds.map(id => destinations.find(item => item.id === id)!);
 const more = destinations.filter(item => !mainIds.includes(item.id) && !spaceIds.includes(item.id));
@@ -58,12 +58,32 @@ export function WorkspaceNavigation(props: NavigationProps) {
   const { finish } = useAppearance();
   const current = more.find(item => item.id === props.active);
   const [expanded, setExpanded] = useState(!!current);
+  const moreButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (!expanded || finish !== "air") return;
+    const button = moreButton.current;
+    const list = button?.nextElementSibling;
+    const rail = button?.closest<HTMLElement>(".sidebar");
+    if (!button || !list || !rail) return;
+    // Follow the visible part of the disclosure as it opens. Before the
+    // first frame the rail cannot yet scroll far enough for all six links.
+    const reveal = () => {
+      const bounds = rail.getBoundingClientRect();
+      const overflow = list.getBoundingClientRect().bottom + 12 - bounds.bottom;
+      const distance = Math.min(overflow, button.getBoundingClientRect().top - bounds.top - 8);
+      if (distance > 0) rail.scrollBy({ top: distance, behavior: "instant" });
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [expanded, finish]);
   if (finish === "air") return <>
     <NavGroup {...props} items={primary} />
     <div className="navCaption">我的空间</div>
     <NavGroup {...props} items={spaces} />
     <div className="moreSpaces">
-      <button type="button" className="navButton" aria-expanded={expanded} aria-controls="extra-pages" onClick={() => setExpanded(!expanded)}>
+      <button type="button" ref={moreButton} className="navButton" aria-expanded={expanded} aria-controls="extra-pages" onClick={() => setExpanded(!expanded)}>
         <Icon path="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5" />
         更多空间<small>{!expanded && current ? current.label : more.length}</small>
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m6 3 5 5-5 5"/></svg>

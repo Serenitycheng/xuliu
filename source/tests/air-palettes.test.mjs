@@ -61,3 +61,18 @@ test("从原色调节明暗可以无损返回，画布明度连续，时段不�
     }
   }
 });
+
+test("各配色的卡片正文、辅助文字和操作文字在昼夜光影下均可读", () => {
+  for (const { pair } of airPalettes) {
+    for (const hour of [1, 6, 12, 17, 20]) {
+      const { colors } = airScene({ ...defaultAppearance, ...pair, gradient: true, intensity: 100, variation: "daylight" },
+        new Date(2027, 0, 1, hour));
+      for (const fill of ["surface", "soft"]) {
+        for (const ink of ["text", "paper-muted", "paper-faint", "paper-link"]) {
+          assert.ok(backgroundContrast(colors[ink], colors[fill]) >= 4.5, [pair.background.color, hour, ink, fill].join(" "));
+        }
+      }
+      assert.notEqual(colors["paper-faint"], colors["paper-muted"]);
+    }
+  }
+});

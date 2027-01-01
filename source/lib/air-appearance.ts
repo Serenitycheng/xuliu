@@ -96,10 +96,15 @@ export function airScene(settings: Appearance, date: Date) {
   const surfaces = [...reading, ...[bg, sidebar, selected, top, bottom].map(luminance)];
   const ink = (hex: string, minimum = 4.65) => readable(hex, surfaces, minimum, foreground);
   const { income, expense } = surfaceInk(paper, accent, dark, surfaces);
+  // Panels never sit directly on the brightest part of the sky. Compute
+  // secondary text against their actual fills, including hover and soft rows.
+  const panelInk = (minimum: number) => readable(paper, reading, minimum, ink(text));
   return {
     dark,
     colors: {
       bg, sidebar, surface: paper, soft, text: ink(text), accent, "on-accent": onAccent, income, expense,
+      "paper-muted": panelInk(5.25), "paper-faint": panelInk(4.56),
+      "paper-link": readable(action(dark ? .79 : .51, .98), reading, 4.85, foreground),
       muted: ink(neutral(dark ? .811 : .452)), faint: ink(neutral(dark ? .777 : .488)),
       link: ink(action(dark ? .841 : .46, .91)), danger: ink(dark ? "#ffa69d" : "#b0282f"),
       line: mix(paper, text, dark ? .125 : .105), "line-strong": ink(neutral(dark ? .665 : .562), 3),

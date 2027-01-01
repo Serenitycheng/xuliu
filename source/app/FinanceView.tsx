@@ -1,5 +1,7 @@
 "use client";
 
+import { useAppearance } from "./BackgroundAppearance";
+import { dialogTrigger, WorkspaceDialog } from "./WorkspaceDialog";
 import { useId, useMemo, useRef, useState } from "react";
 import {
   budgetInputToCents,
@@ -68,6 +70,38 @@ function monthLabel(value: string) {
   return `${year} 年 ${Number(month)} 月`;
 }
 
+function ExpenseProfile({ entries, days, categories }: {
+  entries: FinanceEntry[];
+  days: number;
+  categories: ReturnType<typeof expenseByCategory>;
+}) {
+  const daily = Array<number>(days).fill(0);
+  for (const entry of entries) {
+    if (entry.type === "expense") daily[Number(entry.date.slice(-2)) - 1] += entry.amountCents;
+  }
+  const peak = Math.max(...daily);
+  if (!peak) return null;
+  // A single active day has no trend yet. Show the biggest category instead.
+  if (daily.filter(value => value > 0).length === 1 && categories.length) {
+    const { category, amountCents } = categories[0];
+    const ratio = amountCents / peak;
+    return <figure className="expenseProfile expenseShare">
+      <div aria-hidden="true"><i style={{ width: `${ratio * 100}%` }} /></div>
+      <figcaption>{category} · 占支出 {Math.round(ratio * 100)}%</figcaption>
+    </figure>;
+  }
+  const day = daily.indexOf(peak) + 1;
+  const label = `单日最高支出为 ${day} 日的 ${formatCny(peak)}`;
+  return <figure className="expenseProfile">
+    <div role="img" aria-label={`按日支出，${label}`}>{daily.map((value, index) =>
+      <span key={index} title={`${index + 1} 日 · ${formatCny(value)}`}>
+        <i data-peak={value === peak} style={{ height: `${value / peak * 100}%` }} />
+      </span>
+    )}</div>
+    <figcaption>{day} 日最高 · {formatCny(peak)}</figcaption>
+  </figure>;
+}
+
 function dayLabel(value: string) {
   return new Date(`${value}T12:00:00`).toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" });
 }
@@ -107,6 +141,7 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
   const [pendingImport, setPendingImport] = useState<{ fileName: string; result: WeChatBillImport; added: number; duplicates: number; recategorized: number; projectedBytes: number; previewEntries: FinanceEntry[] } | null>(null);
   const [reclassifyDuplicates, setReclassifyDuplicates] = useState(false);
 
+  const { finish } = useAppearance();
   const monthEntries = useMemo(
     () => finance.entries.filter((entry) => entry.date.startsWith(selectedMonth)),
     [finance.entries, selectedMonth],
@@ -324,7 +359,7 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
     <div className="ledgerMain"><strong>{entry.purpose || entry.note || entry.category}</strong><span>{showDate ? `${entry.date} · ` : ""}{entry.category}{entry.storedValueAccountId ? ` · ${accounts.find((account) => account.id === entry.storedValueAccountId)?.name || "储值"}${entry.type === "expense" ? "支付" : ""}` : ""}{entry.purpose && entry.note ? ` · ${entry.note}` : ""}{entry.relatedProject ? ` · ${entry.relatedProject}` : ""}{entry.origin === "wechat" ? " · 微信" : ""}</span>{entry.type === "topup" && <small className="storedValueSplit">实付 {formatCny(storedValuePaidCents(entry))} · 赠送 {formatCny(entry.bonusCents ?? 0)}</small>}</div>
     <time>{entry.time}</time>
     <b className={entry.type === "income" ? "incomeText" : entry.type === "topup" ? "storedValueText" : "expenseText"}>{entry.type === "income" ? "+" : entry.type === "expense" ? "−" : ""}{formatCny(entry.amountCents)}</b>
-    {!readOnly && <div className="ledgerActions"><button onClick={() => openEdit(entry)} aria-label={`编辑${entry.note || entry.category}`}>编辑</button><button className="dangerText" onClick={() => setPendingDelete(entry)} aria-label={`删除${entry.note || entry.category}`}>删除</button></div>}
+    {!readOnly && <div className="ledgerActions"><button {...dialogTrigger} onClick={() => openEdit(entry)} aria-label={`编辑${entry.note || entry.category}`}>编辑</button><button className="dangerText" {...dialogTrigger} onClick={() => setPendingDelete(entry)} aria-label={`删除${entry.note || entry.category}`}>删除</button></div>}
   </article>;
 
   return <div className="page financePage">
@@ -333,8 +368,8 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
       <div className="financeHeadActions">
         <label className="monthPicker"><span>查看月份</span><input type="month" value={selectedMonth} onChange={(event) => { setSelectedMonth(event.target.value || monthKey()); setSelectedDay(null); }} /></label>
         {!readOnly && <><input ref={wechatFileInput} className="financeFileInput" type="file" accept=".xlsx,.csv" aria-label="选择微信账单文件" onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ""; void chooseWeChatBill(file); }} /><button className="softButton" disabled={importBusy} onClick={() => wechatFileInput.current?.click()}>{importBusy ? "正在读取账单…" : "导入微信账单"}</button></>}
-        {!readOnly && <button className="softButton expenseAction" onClick={() => openCreate("expense")}>− 记支出</button>}
-        {!readOnly && <button className="primaryButton" onClick={() => openCreate("income")}>＋ 记收入</button>}
+        {!readOnly && <button className="softButton expenseAction" {...dialogTrigger} onClick={() => openCreate("expense")}>− 记支出</button>}
+        {!readOnly && <button className="primaryButton" {...dialogTrigger} onClick={() => openCreate("income")}>＋ 记收入</button>}
         <button className="softButton" onClick={() => { if (storedValuePanel.current) { storedValuePanel.current.open = true; storedValuePanel.current.scrollIntoView({ behavior: "smooth", block: "start" }); } }}>储值</button>
       </div>
     </div>
@@ -343,6 +378,7 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
 
     <section className="panel financeOverview" aria-label={`${monthLabel(selectedMonth)}收支概览`}>
       <div className="financeOverviewPrimary"><span>{monthLabel(selectedMonth)} · 总支出</span><strong className="expenseText">{formatCny(summary.expenseCents)}</strong><small>{monthEntries.filter((entry) => entry.type === "expense").length} 笔支出</small></div>
+      {finish === "air" && <ExpenseProfile entries={monthEntries} days={calendarDays} categories={categoryTotals} />}
       <div className="financeOverviewSecondary"><div><span>总收入</span><b className="incomeText">{formatCny(summary.incomeCents)}</b></div><div><span>结余</span><b>{formatSignedCny(summary.netCents)}</b></div></div>
       <div className="financeOverviewActions"><button type="button" className="financeStatsToggle" aria-expanded={statisticsOpen} aria-controls={statisticsId} onClick={() => setStatisticsOpen((value) => !value)}>{statisticsOpen ? "收起统计详情" : "查看统计详情"}<span aria-hidden="true">⌄</span></button></div>
     </section>
@@ -399,7 +435,7 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
               <strong>{index + 1}</strong><small className={hasCashFlow ? netAmountClass(netCents) : "storedValueText"}>{hasCashFlow ? calendarAmount(netCents) : topup ? "储值" : ""}</small>
             </button>;
           })}</div>
-        {activeDay && !readOnly && <div className="financeCalendarActions"><span>为 {dayLabel(activeDay)} 记账</span><button type="button" className="primaryButton" onClick={() => openCreate("expense", activeDay)}>＋ 记一笔</button></div>}
+        {activeDay && !readOnly && <div className="financeCalendarActions"><span>为 {dayLabel(activeDay)} 记账</span><button type="button" className="primaryButton" {...dialogTrigger} onClick={() => openCreate("expense", activeDay)}>＋ 记一笔</button></div>}
       </div>
       {activeDay && <div className="financeSelectedDay"><div className="financeSelectedDayHead"><div><strong>{dayLabel(activeDay)}</strong><span>{activeDayEntries.length} 笔记录</span></div><div><span>支出 <b className="expenseText">{formatCny(activeDaySummary.expenseCents)}</b></span><span>收入 <b className="incomeText">{formatCny(activeDaySummary.incomeCents)}</b></span><span>结余 <b className={netAmountClass(activeDaySummary.netCents)}>{formatSignedCny(activeDaySummary.netCents)}</b></span></div></div>
         {activeDayEntries.length ? <div className="financeSelectedDayEntries">{activeDayEntries.map((entry) => renderEntry(entry))}</div> : <div className="financeEmpty financeSelectedDayEmpty">这一天没有符合条件的收支记录。</div>}
@@ -407,13 +443,13 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
 
     </section>
 
-    {pendingRecategorize && <div className="financeModalScrim"><section className="financeModal compact" role="alertdialog" aria-modal="true" aria-labelledby="finance-recategorize-title">
+    {pendingRecategorize && <WorkspaceDialog finance confirmation labelledBy="finance-recategorize-title" onClose={() => setPendingRecategorize(null)}><section className="financeModal compact">
       <div className="financeModalHead"><div><h2 id="finance-recategorize-title">更新本月账单识别？</h2></div></div>
       <p className="deleteDescription">按已修改账单和新的识别规则更新 {pendingRecategorize.count} 笔微信记录的用途或分类。金额、日期和原备注保持不变。</p>
       <div className="financeModalActions"><button className="softButton" onClick={() => setPendingRecategorize(null)}>取消</button><button className="primaryButton" onClick={confirmRecategorize}>确认更新</button></div>
-    </section></div>}
+    </section></WorkspaceDialog>}
 
-    {pendingImport && <div className="financeModalScrim" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setPendingImport(null); }}><section className="financeModal financeImportModal" role="dialog" aria-modal="true" aria-labelledby="finance-import-title">
+    {pendingImport && <WorkspaceDialog finance labelledBy="finance-import-title" onClose={() => setPendingImport(null)}><section className="financeModal financeImportModal">
       <div className="financeModalHead"><div><h2 id="finance-import-title">确认导入微信账单</h2></div><button aria-label="关闭" onClick={() => setPendingImport(null)}>×</button></div>
       <p className="financeImportIntro">{pendingImport.fileName}</p>
       <div className="financeImportStats"><div><strong>{pendingImport.added}</strong><span>待新增</span></div><div><strong>{pendingImport.duplicates + pendingImport.result.skippedDuplicate}</strong><span>重复跳过</span></div><div><strong>{pendingImport.result.skippedNeutral}</strong><span>非收支</span></div><div><strong>{pendingImport.result.skippedUnsuccessful + pendingImport.result.skippedInvalid}</strong><span>失败或无效</span></div></div>
@@ -423,12 +459,12 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
       {!pendingImport.added && <p className="financeImportHint">没有需要新增的收支记录。{pendingImport.recategorized ? "可勾选上方选项更新旧分类。" : ""}</p>}
       {pendingImport.projectedBytes > 1_900_000 && <p className="financeFormError" role="alert">导入后会超过当前空间的云端保存容量，请换用较短日期范围的账单。</p>}
       <div className="financeModalActions"><button className="softButton" onClick={() => setPendingImport(null)}>取消</button><button className="primaryButton" disabled={(!pendingImport.added && !(reclassifyDuplicates && pendingImport.recategorized)) || pendingImport.projectedBytes > 1_900_000} onClick={confirmWeChatImport}>确认{pendingImport.added ? `导入 ${pendingImport.added} 笔` : `更新 ${pendingImport.recategorized} 笔`}</button></div>
-    </section></div>}
+    </section></WorkspaceDialog>}
 
-    {editor && <div className="financeModalScrim" role="presentation" onMouseDown={(event) => { if (event.currentTarget === event.target) setEditor(null); }}><section className="financeModal" role="dialog" aria-modal="true" aria-labelledby="finance-editor-title" onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement && event.target.type === "text") { event.preventDefault(); saveEntry(); } }}>
+    {editor && <WorkspaceDialog finance labelledBy="finance-editor-title" onClose={() => setEditor(null)}><section className="financeModal" onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement && event.target.type === "text") { event.preventDefault(); saveEntry(); } }}>
       <div className="financeModalHead"><div><h2 id="finance-editor-title">{editor.mode === "edit" ? "编辑记录" : editor.entry.type === "income" ? "记录一笔收入" : editor.entry.type === "topup" ? "记录储值充值" : "记录一笔支出"}</h2></div><button aria-label="关闭" onClick={() => setEditor(null)}>×</button></div>
       <div className="entryTypeSwitch">{([{ type: "expense", label: "支出" }, { type: "income", label: "收入" }, { type: "topup", label: "储值" }] as const).map(({ type, label }) => <button key={type} type="button" className={editor.entry.type === type ? `active ${type}` : ""} aria-pressed={editor.entry.type === type} onClick={() => changeEntryType(type)}>{label}</button>)}</div>
-      <div className={editor.entry.type === "topup" ? "storedValueAmountFields" : undefined}><label className="amountField"><span>{editor.entry.type === "topup" ? "实付金额" : "金额"}</span><div><b>¥</b><input autoFocus inputMode="decimal" aria-label={editor.entry.type === "topup" ? "实付金额" : "金额"} value={amountInput} placeholder="0.00" onChange={(event) => setAmountInput(event.target.value)} /></div></label>{editor.entry.type === "topup" && <label className="amountField"><span>赠送金额</span><div><b>¥</b><input inputMode="decimal" aria-label="赠送金额" value={bonusInput} placeholder="0.00" onChange={(event) => setBonusInput(event.target.value)} /></div></label>}</div>
+      <div className={editor.entry.type === "topup" ? "storedValueAmountFields" : undefined}><label className="amountField"><span>{editor.entry.type === "topup" ? "实付金额" : "金额"}</span><div><b>¥</b><input data-initial-focus inputMode="decimal" aria-label={editor.entry.type === "topup" ? "实付金额" : "金额"} value={amountInput} placeholder="0.00" onChange={(event) => setAmountInput(event.target.value)} /></div></label>{editor.entry.type === "topup" && <label className="amountField"><span>赠送金额</span><div><b>¥</b><input inputMode="decimal" aria-label="赠送金额" value={bonusInput} placeholder="0.00" onChange={(event) => setBonusInput(event.target.value)} /></div></label>}</div>
       {editor.entry.type === "topup" && <p className="storedValueCredit">到账余额 <strong>{formatCny(parseStoredValueTopup(amountInput, bonusInput)?.amountCents ?? 0)}</strong></p>}
       {editor.entry.type !== "topup" && <div className="financeCategorySection"><span>分类</span><div className="financeCategoryChoices" role="group" aria-label="选择分类">{categoryChoices.map((category) => <button key={category} type="button" className={editor.entry.category === category ? "active" : ""} aria-pressed={editor.entry.category === category} onClick={() => patchEditor({ category })}><i>{categoryGlyphs[category] || "记"}</i>{category}</button>)}</div><label>自定义分类<input value={editor.entry.category} maxLength={40} onChange={(event) => patchEditor({ category: event.target.value })} placeholder="输入或点选上方分类" /></label></div>}
       {editor.entry.type !== "income" && <div className="financePaymentField"><label><span>{editor.entry.type === "topup" ? "储值项目" : "付款方式"}</span><select aria-label={editor.entry.type === "topup" ? "储值项目" : "付款方式"} value={editor.entry.storedValueAccountId || ""} onChange={(event) => { patchEditor({ storedValueAccountId: event.target.value || undefined }); setFormError(""); }}><option value="">{editor.entry.type === "topup" ? "请选择储值项目" : "直接支付"}</option>{accounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label><button type="button" className="softButton" disabled={accounts.length >= 100} onClick={newAccount}>新建储值项目</button>{editor.entry.type === "topup" && <small>充值只增加储值余额，不计入本月消费。</small>}</div>}
@@ -441,10 +477,10 @@ export default function FinanceView({ finance, readOnly, projectOptions, onChang
       </div>
       {formError && <p className="financeFormError">{formError}</p>}
       <div className="financeModalActions"><button className="softButton" onClick={() => setEditor(null)}>取消</button><button className="primaryButton" onClick={saveEntry}>保存记录</button></div>
-    </section></div>}
+    </section></WorkspaceDialog>}
 
     {accountEditor && <StoredValueEditor key={accountEditor.id} account={accountEditor} existingNames={accounts.filter((account) => account.id !== accountEditor.id).map((account) => account.name)} onSave={saveAccount} onClose={() => setAccountEditor(null)} />}
 
-    {pendingDelete && <div className="financeModalScrim"><section className="financeModal compact" role="alertdialog" aria-modal="true" aria-labelledby="finance-delete-title"><div className="financeModalHead"><div><h2 id="finance-delete-title">删除这笔记录？</h2></div></div><p className="deleteDescription">{pendingDelete.date} {pendingDelete.time} · {pendingDelete.category} · {formatCny(pendingDelete.amountCents)}。删除后会立即影响统计与预算进度。</p><div className="financeModalActions"><button className="softButton" onClick={() => setPendingDelete(null)}>取消</button><button className="dangerButton" onClick={confirmDelete}>确认删除</button></div></section></div>}
+    {pendingDelete && <WorkspaceDialog finance confirmation labelledBy="finance-delete-title" onClose={() => setPendingDelete(null)}><section className="financeModal compact"><div className="financeModalHead"><div><h2 id="finance-delete-title">删除这笔记录？</h2></div></div><p className="deleteDescription">{pendingDelete.date} {pendingDelete.time} · {pendingDelete.category} · {formatCny(pendingDelete.amountCents)}。删除后会立即影响统计与预算进度。</p><div className="financeModalActions"><button className="softButton" onClick={() => setPendingDelete(null)}>取消</button><button className="dangerButton" onClick={confirmDelete}>确认删除</button></div></section></WorkspaceDialog>}
   </div>;
 }

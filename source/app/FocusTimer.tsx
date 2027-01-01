@@ -88,10 +88,14 @@ export function usePomodoroTimer({ scope, enabled, preview, settings }: { scope:
 export type PomodoroController = ReturnType<typeof usePomodoroTimer>;
 
 export default function FocusTimer({ controller: c, onSettings }: { controller: PomodoroController; onSettings: (value: FocusSettings) => void }) {
-  return <section className="panel focusPanel pomodoroPanel" aria-label="番茄钟" data-running={c.running}>
+  const progress = c.session ? 1 - c.seconds / c.session.duration : 0;
+  return <section className="panel focusPanel pomodoroPanel" aria-label="番茄钟" data-running={c.running} data-finished={c.finished}>
     <div className="timerScene" aria-hidden="true" />
-    <h2>番茄钟</h2>
+    <h2>番茄钟{c.session && <span className="focusState" role="status">{c.finished ? "已完成" : c.running ? "专注中" : "已暂停"}</span>}</h2>
     <div className="timerValue" role="timer" aria-label="番茄钟剩余时间">{clock(c.seconds)}</div>
+    <div className="focusTrack" aria-hidden="true" hidden={!c.session}>
+      <span style={{ transform: `scaleX(${progress})` }} />
+    </div>
     <div className="timerActions"><button type="button" className="primaryButton" disabled={!c.enabled} onClick={() => c.running ? c.pause() : c.start()}>{c.running ? "暂停" : c.finished ? "再来一轮" : c.session ? "继续" : "开始"}</button><button type="button" className="softButton" disabled={!c.enabled || !c.session} onClick={c.reset}>重置</button></div>
     <details className="focusSettings"><summary>时长与声音</summary><label>番茄钟时长（分钟）<input aria-label="番茄钟时长（分钟）" type="number" min="1" max="180" value={c.settings.minutes} disabled={!c.enabled || Boolean(c.session)} onChange={(event) => { const minutes = Number(event.target.value); if (Number.isInteger(minutes) && minutes >= 1 && minutes <= 180) onSettings({ ...c.settings, minutes }); }} /></label><label className="focusSoundToggle"><input type="checkbox" checked={c.settings.sound} disabled={!c.enabled} onChange={(event) => onSettings({ ...c.settings, sound: event.target.checked })} />结束时播放提示音</label><label>提示音音量 · {c.settings.volume}%<input aria-label="提示音音量" type="range" min="0" max="100" value={c.settings.volume} disabled={!c.enabled} onChange={(event) => onSettings({ ...c.settings, volume: Number(event.target.value) })} /></label><button type="button" className="softButton" onClick={() => void c.previewSound()}>试听提示音</button></details>
     {c.message && <p className="focusMessage" role="status">{c.message}</p>}
